@@ -36,11 +36,20 @@ Each command can also be built into one `.bat` that runs anywhere, with [bac](ht
 
 ## batget
 
-batget is always one file, `batget.bat`. Design: [BATGET_RND.md](BATGET_RND.md) (packages, records in README files, the index, the calling convention of commands and libraries, dependencies, releases).
+```bat
+curl -fsSLo batget.bat https://raw.githubusercontent.com/slnknrr-dev/banix-system-in-batchfile-for-sysadmin/HEAD/batget.bat
+batget search network
+batget show net-tools
+batget install net-tools
+```
+
+`search` looks through ids and descriptions; `show` prints the description in the language of Windows (or `-L ru`, `-L en` ...), the fields, and where the package comes from: its repository, and a release checked against `SHA256SUMS` or the main branch. `install` lists every package with its dependencies and source and asks before it writes anything. Run in an empty folder, `batget install banix` makes that folder a banix root.
+
+batget is always one file, `batget.bat`, built by bac from [bin/batget.cmd](bin/batget.cmd). Design: [BATGET_RND.md](BATGET_RND.md) (packages, records in README files, the index, the calling convention of commands and libraries, dependencies, releases).
 
 ## Status
 
-Design and the calling convention are settled and tested; the commands are being moved into their packages. batget itself is not released yet.
+Every banix command and library is in its own package, ported to the second calling convention and checked against the first version. batget works: update, search, show, install, remove, list.
 
 ## License
 

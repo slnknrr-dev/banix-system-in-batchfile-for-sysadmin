@@ -1,6 +1,6 @@
 # batget — research and design
 
-Status: draft 0.3. Open to change until the first tagged release of `banix`.
+Status: draft 0.4; batget 0.1.0 implements sections 6 and 10 except what is marked "later". Open to change until the first tagged release of `banix`.
 
 batget is the package manager of banix, a Unix-like userland for Windows written in batch.
 It lives in this repository and is always shipped as one file, `batget.bat`.
@@ -160,6 +160,8 @@ Classic network configuration tools for banix: ifconfig.
 | `bin` | bins; each is `bin/<bin>.cmd` |
 | `lib` | libs; each is `lib/<lib>.cmd` |
 | `vendor` | kind `sys`: the folder, such as `asus` |
+| `files` | kind `sys`: every installable path, such as `asus/kbcolors.ps1` |
+| `shim` | `no`: write no shims (commands that keep Windows names) |
 | `depends` | ids installed first |
 | `replaces` | ids whose files this one may take over |
 | `license` | SPDX id |
@@ -301,23 +303,42 @@ Vendor folders hold PowerShell scripts only, at their top level; no `.bat` files
 
 ### 10.1 Commands
 
-| command | does |
-|---|---|
-| `batget update` | refresh the repository list, the catalogs and the records |
-| `batget search <word>` | match ids and summaries |
-| `batget show <id>` | print the merged record and the README as plain text |
-| `batget install <id>...` | resolve, download, check, place files, write shims |
-| `batget install --locked <file>` | install exactly the refs of a lock file |
-| `batget install --deps-only <path>` | install only what `<path>/README.md` depends on |
-| `batget link <path>` | install a working copy in place, for development |
-| `batget remove <id>...` | remove files and shims |
-| `batget autoremove` | remove packages no longer needed |
-| `batget upgrade [<id>...]` | install newer releases |
-| `batget list [--installed]` | list packages |
-| `batget files <id>` / `batget owner <file>` | files of a package / package of a file |
+```
+batget [-y] [-L lang] COMMAND [ID...]
+```
 
-Exit codes: `0` done, `1` nothing to do or not found, `2` usage error, `3` network or hash error,
+| command | does | since |
+|---|---|---|
+| `update` | read the repository list, the catalog, the overrides and every record again | 0.1.0 |
+| `search [word...]` | packages whose id, `README.md`, `README_<LANG>.md` or override has every word (any case for Latin letters); no word lists everything | 0.1.0 |
+| `show <id>...` | merged record, where the package comes from (repository, release or `main`, whether files are checked), installed or not, then the README in the chosen language | 0.1.0 |
+| `install <id>...` | resolve dependencies, print each package with its version and source, ask `[y/N]`, download, check, place files, write shims, record; asks again before replacing files it did not install | 0.1.0 |
+| `remove <id>...` | refuse while an installed package depends on it, ask `[y/N]`, delete the recorded files and empty folders | 0.1.0 |
+| `list [-i]` | every package, or the installed ones | 0.1.0 |
+| `install --locked`, `install --deps-only`, `link`, `autoremove`, `upgrade`, `files`, `owner` | as described above | later |
+
+Options: `-y` answers yes to every question (also to replacing foreign files); `-L xx` picks the language.
+Exit codes: `0` done, `1` nothing to do, not found or answered no, `2` usage error, `3` network or hash error,
 `4` conflict or dependency error.
+
+Lists are read on the first command that needs them, so a fresh `batget.bat` can `search` at once.
+
+### 10.1.1 Language
+
+A description in language `xx` comes from `README_XX.md` (package or override), else from `README.md`.
+The code `xx` is, in this order: `-L xx`; the variable `BATGET_LANG`; the Windows display language from
+PowerShell (`CurrentUICulture.TwoLetterISOLanguageName`), when PowerShell is present; the console code page
+from `chcp` (`866`, `1251` → `ru`, `852` → `pl`, `932` → `ja`, …), when `chcp.com` is present; else `en`.
+
+READMEs are UTF-8. batget switches the console to code page 65001 at start and back at every exit, including
+argument errors (through the argp hook `.argp.onexit`), so localized text prints as is and search words arrive
+as UTF-8. findstr reads command-line strings in the ANSI code page, so search words go to findstr through a
+file (`/g:`), which compares bytes.
+
+### 10.1.2 Packages without a release
+
+A package that has no release yet is installed from `HEAD` of its default branch. `show` and the install plan
+say so (`main, no release yet: files are not checked`), because there is no `SHA256SUMS` to check against.
 
 ### 10.2 Download and check
 
@@ -327,49 +348,63 @@ For a release `<tag>` of `<o>/<r>`:
 2. each file from `https://raw.githubusercontent.com/<o>/<r>/<tag>/<file>`, checked with
    `certutil -hashfile <file> SHA256` before anything is moved into place.
 
-No archive, so nothing to unpack; `curl` or `bitsadmin` is enough.
+No archive, so nothing to unpack. All downloads of one step go to one `curl.exe -K` call (one process,
+one connection); without `curl.exe` (before Windows 10 1803) one PowerShell process downloads the same list.
+The latest release tag comes from the redirect of `releases/latest` (`curl -w %{redirect_url}`), not from the API.
+
+Where files go:
+
+| kind | from | to | shim |
+|---|---|---|---|
+| `cli` | `bin/<bin>.cmd` | `.babin/<id>/<bin>.cmd` | `.babin/<bin>.bat`, unless `shim` is `no` |
+| `lib` | `lib/<lib>.cmd` | `.balib/<id>/<lib>.cmd` | `.balib/<lib>.bat` |
+| `sys` | each path in `files` | the same path under the root | — |
+| `system` | `<bin>.bat` | `.babin/<bin>.bat` | — |
+
+`shim: no` is for packages whose commands keep Windows names (`win`, `winold`, `winserv`): a shim would hide
+`where.exe` or another package's `whoami`. Their folder goes on `PATH` by choice.
 
 ### 10.3 Configuration
 
-`.ini/batget.ini`, in `bdb` form:
+`.ini/batget.ini`, `key=value`, `#` starts a comment:
 
 ```ini
 owners=slnknrr-dev
-fetch=curl
-proxy=
-token.env=GITHUB_TOKEN
+index=https://raw.githubusercontent.com/slnknrr-dev/batget-batchfile-repos/HEAD
 ```
 
-`token.env` names a variable holding a GitHub token, used only for the API and never written anywhere.
-
-`.ini/batget.d/<source>.ini`, one index per file:
-
-```ini
-url=https://raw.githubusercontent.com/slnknrr-dev/batget-batchfile-repos/main
-priority=100
-```
-
-When two indexes override the same id, the higher `priority` wins.
+`owners` is a space-separated list. Planned: `proxy`, `token.env` (a variable holding a GitHub token for the
+API, never written anywhere), and `.ini/batget.d/<source>.ini` for more indexes with a `priority`.
 
 ### 10.4 State
 
 | file | holds |
 |---|---|
-| `.var/batget/lists/` | repository list, catalogs, merged records |
-| `.var/batget/status.db` | `pkg.<id>.ref`, `pkg.<id>.auto`, `own.<path>=<id>` |
+| `.var/batget/lists/repos.<owner>.json` | the API answer |
+| `.var/batget/lists/index/` | the catalog and the overrides |
+| `.var/batget/lists/pkg/<id>/` | `README.md` and `README_<LANG>.md` of each package |
+| `.var/batget/lists/packages.txt` | `<id> <owner>/<repository>`, after overrides |
+| `.var/batget/status.db` | `pkg.<id>.ref`, `pkg.<id>.repo`, `pkg.<id>.version`, `pkg.<id>.auto`, `own.<path>=<id>` |
 | `.var/batget/info/<id>.files` | every path the package wrote |
+
+`status.db` is plain lines read with `findstr`; batget needs no library at run time.
 
 `remove` deletes exactly the files in `info/<id>.files`, then empty package folders.
 Files a user created there are left in place and reported.
 
 ### 10.5 Always one file
 
-batget is built by `bac` and released as `batget.bat` only; it never depends on installed libs.
+The source is `bin/batget.cmd` in this repository (it calls `argp`); `bac` builds `batget.bat` from it, which is
+committed next to it and attached to every release. batget never depends on installed libs.
+
+Where the root is: `%BANIX_ROOT%` if set; else the parent of `.babin` when `batget.bat` lives there; else the
+folder of `batget.bat` itself, which is how a fresh copy installs banix around itself.
+
 cmd reads a running `.bat` from disk as it goes, so batget never overwrites itself in the middle of a run.
-`batget upgrade banix` downloads the new file next to itself, checks it, and replaces itself in the last line it runs:
+`batget install banix` puts the new file next to itself and replaces itself in the last line it runs:
 
 ```bat
-@copy /y "%.bg.new%" "%~f0" >NUL&@del "%.bg.new%" >NUL&@goto :eof
+@if defined .bg.self @call :bg.clean&@copy /y "%.bg.self%" "%~f0" >NUL&@del "%.bg.self%" >NUL 2>NUL&@exit /b 0
 ```
 
 ## 11. Build and release
@@ -409,6 +444,7 @@ A user with nothing installed runs, in the folder that will be the banix root:
 ```bat
 curl -fsSLo batget.bat https://github.com/slnknrr-dev/banix-system-in-batchfile-for-sysadmin/releases/latest/download/batget.bat
 batget install banix
+.babin\batget install coreutils net-tools
 ```
 
 ## 12. Open questions
@@ -416,7 +452,8 @@ batget install banix
 | question | options |
 |---|---|
 | Who keeps the catalog current | by hand, or a scheduled job in this repository that commits to the index |
-| `ps`, `feat` | own lib packages, or part of `acct` (used by `id` and the `win*` packages) |
+| `ps`, `feat` | part of `acct` for now (used by `id` and the `win*` packages); own lib packages later |
+| Windows 7 and 65001 | old consoles may stop a batch file after `chcp 65001`; check on Windows 7 |
 | Oldest Windows | `certutil -hashfile` needs Windows 7; XP would need another hash tool |
 | `.ini/banix.db` | stays, or moves to `.var/` with a migration |
 | Singlefile install | `batget install --single <id>`: release `.bat` files instead of the modular layout |

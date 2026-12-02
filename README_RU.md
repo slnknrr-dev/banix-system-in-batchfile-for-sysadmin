@@ -36,11 +36,20 @@ batget install net-tools
 
 ## batget
 
-batget всегда один файл, `batget.bat`. Проектирование: [BATGET_RND.md](BATGET_RND.md) (пакеты, записи в README, индекс, соглашение о вызове команд и библиотек, зависимости, релизы).
+```bat
+curl -fsSLo batget.bat https://raw.githubusercontent.com/slnknrr-dev/banix-system-in-batchfile-for-sysadmin/HEAD/batget.bat
+batget search network
+batget show net-tools
+batget install net-tools
+```
+
+`search` ищет по id и описаниям; `show` печатает описание на языке Windows (или `-L ru`, `-L en` ...), поля и откуда ставится пакет: его репозиторий и релиз, проверяемый по `SHA256SUMS`, или основная ветка. `install` перечисляет каждый пакет с зависимостями и источником и спрашивает, прежде чем что-то записать. В пустой папке `batget install banix` делает её корнем banix.
+
+batget всегда один файл, `batget.bat`, его собирает bac из [bin/batget.cmd](bin/batget.cmd). Проектирование: [BATGET_RND.md](BATGET_RND.md) (пакеты, записи в README, индекс, соглашение о вызове команд и библиотек, зависимости, релизы).
 
 ## Состояние
 
-Проектирование и соглашение о вызове готовы и проверены; команды переносятся в свои пакеты. Сам batget ещё не выпущен.
+Каждая команда и библиотека banix — в своём пакете, переведена на второе соглашение о вызове и сверена с первой версией. batget работает: update, search, show, install, remove, list.
 
 ## Лицензия
 
