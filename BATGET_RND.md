@@ -1,0 +1,422 @@
+# batget — research and design
+
+Status: draft 0.3. Open to change until the first tagged release of `banix`.
+
+batget is the package manager of banix, a Unix-like userland for Windows written in batch.
+It lives in this repository and is always shipped as one file, `batget.bat`.
+
+Words used below:
+
+| term | meaning |
+|---|---|
+| banix root | the folder that holds `.babin`, `.balib`, `.ini`, `.var` and vendor folders |
+| package | one repository (or one index record), one id, one version line |
+| id | the name a package is installed by, such as `net-tools` |
+| bin | a command a user runs, such as `ifconfig` |
+| lib | a file of blocks that other code calls, such as `argp` |
+| block | a label and the lines under it up to the next label in column 0 |
+| shim | a one-line `.bat` that forwards to the real `.cmd` |
+| singlefile | one `.bat` with every library block it needs built in |
+| record | the field table of a package, read from a `README.md` |
+
+---
+
+## 1. Repositories
+
+| repository | holds |
+|---|---|
+| `banix-system-in-batchfile-for-sysadmin` | `batget` (singlefile), this document, the banix root layout |
+| `batget-batchfile-repos` | the index: `README.md`, `README_RU.md`, `<id>/README.md`, `<id>/README_RU.md`, `LICENSE.md`; nothing else |
+| `<name>-<kind>-in-batchfile-for-pm_batget` | one package each, under the owners batget is configured for |
+| `.github` (of the owner) | the reusable release workflow |
+
+Every repository has `LICENSE.md` (MIT).
+
+## 2. Layout of a banix root
+
+```
+banix/
+├─ .babin/
+│  ├─ <bin>.bat              shim, written by batget
+│  └─ <id>/<bin>.cmd         real code of a bin
+├─ .balib/
+│  ├─ <lib>.bat              shim, written by batget
+│  └─ <id>/<lib>.cmd         real code of a lib
+├─ <vendor>/                 vendor scripts, such as asus/kbcolors.ps1; no .bat files
+├─ .ini/                     configuration, like /etc
+│  ├─ batget.ini
+│  └─ batget.d/<source>.ini
+└─ .var/                     state, like /var/lib
+   └─ batget/
+      ├─ lists/              cached records and repository list
+      ├─ status.db
+      └─ info/<id>.files
+```
+
+- `.babin` is the only folder that goes on `PATH`.
+- Only batget writes shims, `.var/batget/`, `.babin/<id>/`, `.balib/<id>/` and vendor folders. Users edit `.ini/` only.
+- State that tools keep at run time belongs in `.var/<tool>/`. (`.ini/banix.db` predates this rule.)
+
+## 3. Shims
+
+```bat
+@"%~dp0net-tools\ifconfig.cmd" %*
+```
+
+- A shim never uses `call`: `call` expands `%` a second time and doubles `^` in the arguments.
+  Without it, control passes to the `.cmd` and `ERRORLEVEL` reaches the caller unchanged.
+- A shim has exactly one line. batget refuses to overwrite a file that differs from the shim it would write,
+  unless `--force` is given.
+
+## 4. Packages
+
+### 4.1 Kinds
+
+| kind | repository folder | installs to | provides |
+|---|---|---|---|
+| `cli` | `bin/` | `.babin/<id>/` | bins (and shims in `.babin/`) |
+| `lib` | `lib/` | `.balib/<id>/` | libs (and shims in `.balib/`) |
+| `sys` | `<vendor>/` | `<vendor>/` | vendor scripts, run by a bin |
+| `system` | — | banix root | `batget.bat` and the root layout; only `banix` |
+| `meta` | — | nothing | only `depends`; exists only in the index |
+
+### 4.2 Ids and repositories
+
+- Id: lowercase `a-z`, `0-9`, `-`; starts with a letter; at most 32 characters.
+- Bins and libs share one name space with ids.
+- By default a repository `<id>-<kind>-in-batchfile-for-pm_batget` gives the package `<id>`.
+  The kind in the repository name is informative; the record decides.
+- The index may give a package another id, another repository, or add a repository with any name (section 6).
+
+### 4.3 Versions and releases
+
+- A release is a GitHub release with the tag `v<major>.<minor>.<patch>`.
+- `version` in the record must equal the tag without `v`; CI refuses a tag that does not match.
+- A package with no release cannot be installed. Its record may still be in the catalog.
+- batget does not compare versions. It installs the latest release, or the `ref` an override or a lock file names.
+
+### 4.4 Repository of a package
+
+```
+<repo>/
+├─ README.md           record + description (English, canonical)
+├─ README_RU.md        the same in Russian, for people
+├─ LICENSE.md
+├─ .gitattributes      *.cmd -text, *.bat -text, *.ps1 -text
+├─ bin/<bin>.cmd       kind cli
+├─ lib/<lib>.cmd       kind lib
+├─ <vendor>/...        kind sys
+└─ test/               optional
+```
+
+Code files are stored with CRLF in git (`-text`), because batget downloads them through raw URLs exactly as
+stored, and batch files with LF line ends miss labels.
+
+## 5. Records in README.md
+
+The English `README.md` is the only source batget reads. `README_RU.md` is for people; CI checks that
+its field table is identical to the English one.
+
+### 5.1 Form
+
+```md
+# net-tools
+
+Classic network configuration tools for banix: ifconfig.
+
+| field | value |
+|---|---|
+| kind | cli |
+| version | 0.1.0 |
+| category | net |
+| bin | `ifconfig` |
+| depends | [argp][] [bdb][] [ifname][] |
+| license | MIT |
+
+...any text for people...
+
+[argp]: https://github.com/slnknrr-dev/argp-lib-in-batchfile-for-pm_batget
+[bdb]: https://github.com/slnknrr-dev/bdb-lib-in-batchfile-for-pm_batget
+[ifname]: https://github.com/slnknrr-dev/ifname-lib-in-batchfile-for-pm_batget
+```
+
+- The level-one heading is the id.
+- The first paragraph after it is the summary, one line.
+- The first table whose header row is `| field | value |` holds the fields. Other tables are ignored.
+- batget splits each row on `|`, trims spaces and removes backticks.
+- A list is separated by spaces; an item is `` `name` `` or `[name][]`.
+- Links use the reference form `[name][]`, defined at the bottom. The inline form `[name](url)` is not allowed
+  in the table: `(` and `)` break `for ... in (...)`.
+- A value must not contain `| ( ) % ! ^ & < > "`. CI rejects the file otherwise.
+- Unknown fields are ignored, so new fields do not break older batget.
+
+### 5.2 Fields
+
+| field | meaning |
+|---|---|
+| `kind` | `cli`, `lib`, `sys`, `system` or `meta` |
+| `version` | `<major>.<minor>.<patch>` of the next or current release |
+| `category` | one word for the catalog: `net`, `users`, `system`, `vendor`, `dev`, `compat`, `lib` |
+| `bin` | bins; each is `bin/<bin>.cmd` |
+| `lib` | libs; each is `lib/<lib>.cmd` |
+| `vendor` | kind `sys`: the folder, such as `asus` |
+| `depends` | ids installed first |
+| `replaces` | ids whose files this one may take over |
+| `license` | SPDX id |
+| `repo` | override only: `owner/repository` |
+| `ref` | override only: a tag to install instead of the latest release |
+
+## 6. The index (batget-batchfile-repos)
+
+```
+batget-batchfile-repos/
+├─ README.md / README_RU.md          catalog: one table per category
+├─ <id>/README.md / README_RU.md     override of one package
+└─ LICENSE.md
+```
+
+### 6.1 Catalog
+
+```md
+## net
+
+| id | summary |
+|---|---|
+| [net-tools][] | Classic network configuration tools for banix: ifconfig. |
+```
+
+batget reads only the first column (the ids) of every catalog table. The catalog lists every package the
+index knows, also those found by the naming rule.
+
+### 6.2 Overrides
+
+An override is a record in `<id>/README.md`. It is merged with the record of the repository field by field:
+
+- a field present in the override wins;
+- a field missing in the override comes from the repository's `README.md`;
+- `repo` in the override points batget to another repository (any name);
+- the folder name is the id, so an override can rename a package.
+
+A `meta` package and a package without a `README.md` record of its own are complete records in the index.
+
+### 6.3 Finding packages
+
+1. One API request lists the repositories of each configured owner:
+   `GET /users/<owner>/repos?per_page=100`. Names ending in `-in-batchfile-for-pm_batget` become packages.
+2. The catalog `README.md` of each index source is read through `raw.githubusercontent.com` (no API limit).
+3. Overrides win over what step 1 found. Ids only in the catalog come from their override's `repo`.
+4. Records are read through raw URLs at the release tag and cached in `.var/batget/lists/`.
+
+The latest release is read without the API: `https://github.com/<o>/<r>/releases/latest` redirects to
+`.../releases/tag/<tag>`. Without network batget works from the cache.
+
+## 7. Code: calling convention
+
+### 7.1 Variables
+
+- No `setlocal` in any bin or lib. Results travel in the environment.
+- A lib keeps its state in `.<lib>.<name>`; a bin in `.<short>.<name>`.
+- `argc`, `argv[n]`, `argk[n]` are the only variables without a dot prefix. They belong to `argp`.
+- A handler reads option values from `.argp.e` (escaped for one unquoted `set`), never from `.argp.v`.
+
+### 7.2 Calling a lib
+
+```bat
+@call "%~dp0..\..\.balib\bdb\bdb.cmd" :.bdb.load "%.kb.dbf%" "%.kb.key%" ".kb.db."
+```
+
+- The path goes straight to the `.cmd` of the owning package, not through the shim. `bac` relies on that path.
+- The first argument is the label to run. User data never travels as an argument; use the environment.
+- Every lib file starts with a dispatcher, before its first label:
+
+```bat
+@rem bdb: library; public: .bdb.load .bdb.save .bdb.list .bdb.get .bdb.put
+@for %%L in (:.bdb.load :.bdb.save :.bdb.list :.bdb.get :.bdb.put) do @if "%~1" == "%%L" (@shift /1&@goto %%L)
+@goto bdb
+```
+
+- The dispatcher shifts the label away; a lib that is also a command falls through to its command block.
+- Only listed blocks are public. A public block ends with `@goto :eof` and never jumps out of its file.
+- Lines before the first label are not a block, so `bac` never copies a dispatcher.
+- Code files are `.cmd`. In a `.cmd` file every successful `set` resets `ERRORLEVEL` to `0`, so an exit code
+  is kept in the variable `ERRORLEVEL` and turned into the real one only by `:.std.err.out`, at the very end.
+- Files use CRLF line ends. With LF only, `goto` and `call :label` miss labels.
+
+### 7.3 Local blocks
+
+Some blocks run in the frame of the bin itself and are copied into every bin:
+
+| block | why it must be local |
+|---|---|
+| `:.std.err.out` | sets the final exit code of the bin |
+| `:.argp.parse` | reads `%1`, `%2`, … of the bin (through `call` they would already be changed) and calls the `:arg[...]` handlers, which are labels of the bin |
+| `:.argp.next`, `:.argp.stop`, `:.argp.take`, `:.argp.peek`, `:.argp.need`, `:.argp.fail` | where a handler goes; they return to the parse loop |
+
+`argp.cmd` carries them after its public blocks (`@rem local: ...`). In a singlefile the lib's copy replaces the
+bin's, so the text must be the same. `bac sync` will refresh them in a source file; CI will fail on an old copy.
+
+### 7.4 Arguments (argp, second version)
+
+1. A bin starts with `@goto .argp.parse`.
+2. `:.argp.parse` calls `argp.cmd :.argp.begin` (reset, temporary file, read the `:arg[...]` declarations),
+   then captures each raw argument in the frame of the bin (`rem # %1 #` with echo on) and hands it to
+   `:.argp.cap.post`, which stores `.argp.rw[n]` (word, quotes as `{q}`) and `.argp.rk[n]` (kind `p`, `q`, `e`, `j`).
+3. The loop calls `:.argp.step`. It matches words, stores positional words in `argv[]`/`argk[]`, handles
+   bundles (`-ab`), `--` and Windows options (`/O:value`), and returns `.argp.hit`, `.argp.done` or `.argp.err`.
+4. On a hit the bin runs `call :<handler>`. The handler leaves through `.argp.next`, `.argp.take`/`.argp.peek`
+   (with `.argp.ret`), `.argp.stop`, `.argp.need` or `.argp.fail`. The last three set `.argp.halt`; the loop then
+   ends the bin through `:.std.err.out`.
+5. On `.argp.done` the loop cleans up and does `goto main`.
+
+A handler must not end the bin itself (`goto .std.err.out`): it runs inside `call`.
+Handlers of first-version bins work unchanged; only the built-in argp blocks are replaced.
+
+## 8. Vendor packages
+
+A vendor package (`<vendor>-sys-in-batchfile-for-pm_batget`, kind `sys`) installs scripts into `<vendor>/`.
+It depends on `vendor`, whose bins find the vendor and run the script:
+
+- `vendor` prints the hardware vendor as one lowercase word (`asus`, `dell`, `lenovo`, …).
+- `kbcolors` (also in `vendor`) keeps the color, the color models and `banix.db`, and runs
+  `<vendor>\kbcolors.ps1 -R r -G g -B b -Brightness n [-Temporary] [-DryRun]`.
+
+The script prints one line: `OK`, `ERR <text>`, or with `-DryRun` `+ <call>`.
+Vendor folders hold PowerShell scripts only, at their top level; no `.bat` files.
+
+## 9. Dependencies
+
+- `depends` lists ids, nothing else. No version ranges.
+- CI scans every `.cmd` for `\.balib\<id>\` and fails when an id is used but missing from `depends`,
+  listed but unused (except `meta`), or names a file the package does not provide.
+- `batget install a b c`: depth-first walk over `depends`; `.bg.path.<id>` marks the current path (meeting it
+  again is a cycle, printed as the path); `.bg.seen.<id>` marks finished ids. An id leaves the walk after its
+  dependencies; that is the install order. Before anything is written, every file is checked against
+  `status.db`: a file owned by another package stops the run unless `replaces` names that owner.
+- `remove` refuses while another installed package depends on the id, unless `--cascade` is given.
+  `autoremove` removes packages installed only as dependencies and no longer needed.
+- `LOCK.md` pins an exact set: a table `| id | ref | sha256 |`, where `sha256` is the hash of that release's
+  `SHA256SUMS`. CI publishes one with every release; `batget install --locked LOCK.md` installs exactly it or nothing.
+
+## 10. batget
+
+### 10.1 Commands
+
+| command | does |
+|---|---|
+| `batget update` | refresh the repository list, the catalogs and the records |
+| `batget search <word>` | match ids and summaries |
+| `batget show <id>` | print the merged record and the README as plain text |
+| `batget install <id>...` | resolve, download, check, place files, write shims |
+| `batget install --locked <file>` | install exactly the refs of a lock file |
+| `batget install --deps-only <path>` | install only what `<path>/README.md` depends on |
+| `batget link <path>` | install a working copy in place, for development |
+| `batget remove <id>...` | remove files and shims |
+| `batget autoremove` | remove packages no longer needed |
+| `batget upgrade [<id>...]` | install newer releases |
+| `batget list [--installed]` | list packages |
+| `batget files <id>` / `batget owner <file>` | files of a package / package of a file |
+
+Exit codes: `0` done, `1` nothing to do or not found, `2` usage error, `3` network or hash error,
+`4` conflict or dependency error.
+
+### 10.2 Download and check
+
+For a release `<tag>` of `<o>/<r>`:
+
+1. `https://github.com/<o>/<r>/releases/download/<tag>/SHA256SUMS`
+2. each file from `https://raw.githubusercontent.com/<o>/<r>/<tag>/<file>`, checked with
+   `certutil -hashfile <file> SHA256` before anything is moved into place.
+
+No archive, so nothing to unpack; `curl` or `bitsadmin` is enough.
+
+### 10.3 Configuration
+
+`.ini/batget.ini`, in `bdb` form:
+
+```ini
+owners=slnknrr-dev
+fetch=curl
+proxy=
+token.env=GITHUB_TOKEN
+```
+
+`token.env` names a variable holding a GitHub token, used only for the API and never written anywhere.
+
+`.ini/batget.d/<source>.ini`, one index per file:
+
+```ini
+url=https://raw.githubusercontent.com/slnknrr-dev/batget-batchfile-repos/main
+priority=100
+```
+
+When two indexes override the same id, the higher `priority` wins.
+
+### 10.4 State
+
+| file | holds |
+|---|---|
+| `.var/batget/lists/` | repository list, catalogs, merged records |
+| `.var/batget/status.db` | `pkg.<id>.ref`, `pkg.<id>.auto`, `own.<path>=<id>` |
+| `.var/batget/info/<id>.files` | every path the package wrote |
+
+`remove` deletes exactly the files in `info/<id>.files`, then empty package folders.
+Files a user created there are left in place and reported.
+
+### 10.5 Always one file
+
+batget is built by `bac` and released as `batget.bat` only; it never depends on installed libs.
+cmd reads a running `.bat` from disk as it goes, so batget never overwrites itself in the middle of a run.
+`batget upgrade banix` downloads the new file next to itself, checks it, and replaces itself in the last line it runs:
+
+```bat
+@copy /y "%.bg.new%" "%~f0" >NUL&@del "%.bg.new%" >NUL&@goto :eof
+```
+
+## 11. Build and release
+
+### 11.1 bac
+
+`bac [-o out.bat] source.cmd` (package `bac`, formerly `bapp`):
+
+1. Rewrite the source into the output: every `"%~dp0..\..\.balib\<id>\<lib>.cmd" :<label>` becomes `:<label>`,
+   and `<id>\<lib>` joins the queue unless seen before.
+2. Take the next library from the queue, rewrite it the same way (its own calls join the queue) and embed it:
+   each block replaces the block of the same name in the output, or goes in before the first `:.std.*` block;
+   `:.std.*` blocks are added at the end if missing.
+3. Repeat until the queue is empty.
+
+Whole blocks are copied. `bac` builds itself; the singlefile `bac.bat` gives byte-identical output to `bac.cmd`.
+
+### 11.2 Release workflow
+
+A reusable workflow in `<owner>/.github`; each package calls it on tags `v*`.
+
+1. Runner `windows-latest`. Download `batget.bat` and `bac.bat` from their releases at fixed tags.
+2. In a fresh banix root: `batget install --deps-only .`, then `batget link .`.
+3. Check: record format (section 5), `version` equals the tag, the Russian table equals the English one,
+   the dependency scan (section 9), `<bin> --help` exits with `0`, `test/` if present.
+4. Build every bin with `bac`.
+5. Publish the release: `<bin>.bat` for each bin, `SHA256SUMS` (of every installable file and every `.bat`), `LOCK.md`.
+
+### 11.3 Bootstrap
+
+The `bac` release needs `batget` (to install `argp`), and the `banix` release needs `bac` (to build `batget`).
+Each takes the other's previous release at a fixed tag. The very first releases of both are built by hand
+with the modular `bac.cmd` and published as `v0.1.0`.
+
+A user with nothing installed runs, in the folder that will be the banix root:
+
+```bat
+curl -fsSLo batget.bat https://github.com/slnknrr-dev/banix-system-in-batchfile-for-sysadmin/releases/latest/download/batget.bat
+batget install banix
+```
+
+## 12. Open questions
+
+| question | options |
+|---|---|
+| Who keeps the catalog current | by hand, or a scheduled job in this repository that commits to the index |
+| `ps`, `feat` | own lib packages, or part of `acct` (used by `id` and the `win*` packages) |
+| Oldest Windows | `certutil -hashfile` needs Windows 7; XP would need another hash tool |
+| `.ini/banix.db` | stays, or moves to `.var/` with a migration |
+| Singlefile install | `batget install --single <id>`: release `.bat` files instead of the modular layout |
