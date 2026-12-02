@@ -339,6 +339,8 @@ file (`/g:`), which compares bytes.
 
 A package that has no release yet is installed from `HEAD` of its default branch. `show` and the install plan
 say so (`main, no release yet: files are not checked`), because there is no `SHA256SUMS` to check against.
+`raw.githubusercontent.com` caches a file for up to five minutes (`Cache-Control: max-age=300`), so records and
+files of `HEAD` may lag a fresh push by that long; a release tag is a new address and does not lag.
 
 ### 10.2 Download and check
 
