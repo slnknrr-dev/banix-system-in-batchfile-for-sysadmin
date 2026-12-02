@@ -726,7 +726,7 @@
 @rem argp.failOut(): void in env:ERRORLEVEL
 @rem   printErrorAndFreezeExitCode(errorIn.argp.err)
 :.argp.fail.out
-  @if defined .argp.onexit (@%.argp.onexit% >NUL 2>NUL)
+  @if defined .argp.onexit @call %%.argp.onexit%% >NUL 2>NUL
   @if defined .argp.win (@goto .argp.wfail)
 @for /f "delims=" %%E in ("%.argp.err%") do @echo(%.argp.name%: %%E>&2
 @echo(Try '%.argp.name% --help' for more information.>&2
