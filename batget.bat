@@ -49,7 +49,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.1.1
+@echo %~n0 (banix) 0.1.2
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -99,7 +99,7 @@
 @call :bg.cp.back
   @if defined .bg.tmp (@rd /s /q "%.bg.tmp%" >NUL 2>NUL)
 @set "ERRORLEVEL=%.bg.rc%"
-@if defined .bg.self @call :bg.clean&@copy /y "%.bg.self%" "%~f0" >NUL&@del "%.bg.self%" >NUL 2>NUL&@exit /b 0
+@if defined .bg.self @call :bg.clean&@copy /y "%.bg.self%" "%.bg.me%" >NUL&@del "%.bg.self%" >NUL 2>NUL&@exit /b 0
 @call :bg.clean&@goto .std.err.out
 
 @rem bg.cpBack(): void
@@ -118,6 +118,8 @@
   @if /i "%.bg.here%" == "banix" (@set ".bg.root=%~dp0..\..")
   @if defined BANIX_ROOT (@set ".bg.root=%BANIX_ROOT%")
 @for %%R in ("%.bg.root%") do @set ".bg.root=%%~fR"
+@set ".bg.me=%~f0"
+  @if NOT exist "%~f0" (@for %%E in (.bat .cmd) do @if exist "%~f0%%E" @set ".bg.me=%~f0%%E")
 @set ".bg.var=%.bg.root%\.var\batget"&@set ".bg.lists=%.bg.root%\.var\batget\lists"
 @set ".bg.status=%.bg.root%\.var\batget\status.db"&@set ".bg.tmp=%.bg.root%\.var\batget\tmp"
 @set ".bg.owners=slnknrr-dev"&@set ".bg.index=https://raw.githubusercontent.com/slnknrr-dev/batget-batchfile-repos/HEAD"
@@ -546,7 +548,7 @@
 @set ".bg.sf=%.bg.sf:/=\%"&@set ".bg.df=%.bg.df:/=\%"&@set ".bg.dr=%~2"
 @set ".bg.dr=%.bg.dr:/=\%"
 @for %%D in ("%.bg.df%") do @md "%%~dpD" >NUL 2>NUL
-  @if /i "%.bg.df%" == "%~f0" (@copy /y "%.bg.sf%" "%~f0.new" >NUL&@set ".bg.self=%~f0.new"&@goto bg.place.rec)
+  @if /i "%.bg.df%" == "%.bg.me%" (@copy /y "%.bg.sf%" "%.bg.me%.new" >NUL&@set ".bg.self=%.bg.me%.new"&@goto bg.place.rec)
 @copy /y "%.bg.sf%" "%.bg.df%" >NUL
   :bg.place.rec
 @>>"%.bg.status%" echo(own.%.bg.dr%=%.bg.id%
@@ -573,7 +575,7 @@
 @set ".bg.have="
 @for /f "tokens=1* delims==" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"pkg.%~1.ref=" "%.bg.status%"') do @set ".bg.have=%%B"
   @if NOT defined .bg.have (@set ".bg.err=%~1 is not installed"&@set ".bg.rc=1"&@goto :eof)
-@for /f "usebackq" %%F in ("%.bg.var%\info\%~1.files") do @if /i "%.bg.root%\%%F" == "%~f0" @set ".bg.err=%~n0 cannot remove %~1, which it runs from"&@set ".bg.rc=4"
+@for /f "usebackq" %%F in ("%.bg.var%\info\%~1.files") do @if /i "%.bg.root%\%%F" == "%.bg.me%" @set ".bg.err=%~n0 cannot remove %~1, which it runs from"&@set ".bg.rc=4"
   @if defined .bg.err (@goto :eof)
 @for /f "tokens=2 delims=." %%P in ('@call "%SystemRoot%\System32\findstr.exe" /r /b /c:"pkg\..*\.ref=" "%.bg.status%"') do @call :bg.rm.rdep %%P %1
 @goto :eof
@@ -853,6 +855,7 @@
 @rem   parseCommandLineArgumentsInCallerFrame(commandLine)
 :.argp.parse
 @set ".argp.src=%~f0"&@set ".argp.name=%~n0"&@set ".argp.cli="
+  @if NOT exist "%~f0" (@for %%E in (.cmd .bat) do @if exist "%~f0%%E" @set ".argp.src=%~f0%%E")
   :.argp.parse.init
 @call :.argp.begin
   @if defined .argp.err (@goto .argp.parse.fail)
