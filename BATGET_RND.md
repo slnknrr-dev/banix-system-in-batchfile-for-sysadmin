@@ -27,7 +27,7 @@ Words used below:
 |---|---|
 | `banix-system-in-batchfile-for-sysadmin` | `batget` (singlefile), this document, the banix root layout |
 | `batget-batchfile-repos` | the index: `README.md`, `README_RU.md` (catalog, built by CI), `<id>/README.md`, `<id>/README_RU.md` (overrides), `LICENSE.md`, and in `.github/` the shared package workflow and the catalog workflow |
-| `<name>-<kind>-in-batchfile-for-pm_batget` | one package each, under the owners batget is configured for |
+| `<name>-<kind>-in-<language>-for-pm_batget` | one package each, under the owners batget is configured for; `<language>` is `batchfile` for code batget places as is, another language for a package shipped as a built `.bat` (section 10.2.1) |
 
 Every repository has `LICENSE.md` (MIT).
 
@@ -83,7 +83,7 @@ banix/
 
 - Id: lowercase `a-z`, `0-9`, `-`; starts with a letter; at most 32 characters.
 - Bins and libs share one name space with ids.
-- By default a repository `<id>-<kind>-in-batchfile-for-pm_batget` gives the package `<id>`.
+- By default a repository `<id>-<kind>-in-<language>-for-pm_batget` gives the package `<id>`.
   The kind in the repository name is informative; the record decides.
 - The index may give a package another id, another repository, or add a repository with any name (section 6).
 
@@ -160,6 +160,7 @@ Classic network configuration tools for banix: ifconfig.
 | `lib` | libs; each is `lib/<lib>.cmd` |
 | `vendor` | kind `sys`: the folder, such as `asus` |
 | `files` | kind `sys`: every installable path, such as `asus/kbcolors.ps1` |
+| `asset` | kind `cli`: files attached to the release; a bin `<bin>` whose `<bin>.bat` is listed comes from the release instead of `bin/<bin>.cmd` |
 | `shim` | `no`: write no shims (commands that keep Windows names) |
 | `depends` | ids installed first |
 | `replaces` | ids whose files this one may take over |
@@ -204,7 +205,7 @@ A `meta` package and a package without a `README.md` record of its own are compl
 ### 6.3 Finding packages
 
 1. One API request lists the repositories of each configured owner:
-   `GET /users/<owner>/repos?per_page=100`. Names ending in `-in-batchfile-for-pm_batget` become packages.
+   `GET /users/<owner>/repos?per_page=100`. Names ending in `-for-pm_batget` become packages; the id is the name without `-in-<language>-for-pm_batget` and the kind.
 2. The catalog `README.md` of each index source is read through `raw.githubusercontent.com` (no API limit).
 3. Overrides win over what step 1 found. Ids only in the catalog come from their override's `repo`.
 4. Records are read through raw URLs at the release tag and cached in `.var/batget/lists/`.
@@ -362,6 +363,20 @@ Where files go:
 | `lib` | `lib/<lib>.cmd` | `.balib/<id>/<lib>.cmd` | `.balib/<lib>.bat` |
 | `sys` | each path in `files` | the same path under the root | — |
 | `system` | `<bin>.bat` | `.babin/<bin>.bat` | — |
+
+#### 10.2.1 Packages built from other languages
+
+A package written in another language, such as `ash-cli-in-vbscript-for-pm_batget`, has no `bin/<bin>.cmd`. Its CI builds
+`<bin>.bat` (for example with batpak) and attaches it to the release with `SHA256SUMS`; the record lists it in `asset`:
+
+```md
+| bin | `ash` |
+| asset | `ash.bat` |
+```
+
+batget downloads `https://github.com/<o>/<r>/releases/download/<tag>/<bin>.bat`, checks it against `SHA256SUMS`,
+places it as `.babin/<id>/<bin>.bat` and writes the shim `.babin/<bin>.bat`. Such a package needs a release:
+without one, `install` stops with exit code 3. Since banix 0.1.3.
 
 `shim: no` is for packages whose commands keep Windows names (`win`, `winold`, `winserv`): a shim would hide
 `where.exe` or another package's `whoami`. Their folder goes on `PATH` by choice.

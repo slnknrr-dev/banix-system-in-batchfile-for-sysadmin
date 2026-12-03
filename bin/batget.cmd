@@ -49,7 +49,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.1.2
+@echo %~n0 (banix) 0.1.3
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -189,7 +189,7 @@
 @call :bg.fl.add "%.bg.index%/README.md" "%.bg.lists%\index\README.md"
 @echo Reading repositories of %.bg.owners% and the index...
 @call :bg.fetch
-@for %%O in (%.bg.owners%) do @if exist "%.bg.lists%\repos.%%O.json" @for /f "tokens=2 delims=:," %%N in ('@call "%SystemRoot%\System32\findstr.exe" /r /b /c:"    .name.: .*-in-batchfile-for-pm_batget" "%.bg.lists%\repos.%%O.json"') do @call :bg.repo.add %%O %%N
+@for %%O in (%.bg.owners%) do @if exist "%.bg.lists%\repos.%%O.json" @for /f "tokens=2 delims=:," %%N in ('@call "%SystemRoot%\System32\findstr.exe" /r /b /c:"    .name.: .*-for-pm_batget.," "%.bg.lists%\repos.%%O.json"') do @call :bg.repo.add %%O %%N
   @if NOT exist "%.bg.lists%\index\README.md" (@echo(%~n0: the index could not be read; using repositories only>&2&@goto bg.update.recs)
 @type NUL >"%.bg.tmp%\fetch.lst"
 @for /f "tokens=2 delims=[]" %%I in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"| [" "%.bg.lists%\index\README.md"') do @call :bg.ov.add %%I
@@ -209,7 +209,13 @@
 @goto :eof
   :bg.repo.add
 @set ".bg.t=%~2"
-@set ".bg.t=%.bg.t:-in-batchfile-for-pm_batget=%"
+@set ".bg.t=%.bg.t:-for-pm_batget=%"
+@set ".bg.l=%.bg.t%"
+  :bg.repo.lang
+@set ".bg.u=%.bg.l:*-in-=%"
+  @if NOT "%.bg.u%" == "%.bg.l%" (@set ".bg.l=%.bg.u%"&@goto bg.repo.lang)
+  @if NOT "%.bg.l%" == "%.bg.t%" (@call set ".bg.t=%%.bg.t:-in-%.bg.l%=%%")
+@set ".bg.l="&@set ".bg.u="
   @if "%.bg.t:~-4%" == "-cli" (@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-4%" == "-lib" (@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-4%" == "-sys" (@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-5%" == "-meta" (@set ".bg.t=%.bg.t:~0,-5%")
 @set ".bg.p.%.bg.t%=%~1/%~2"
 @goto :eof
@@ -395,7 +401,7 @@
 @echo(%~1 %.bg.r.version% (%.bg.r.kind%, %.bg.now%)
 @echo(from:     https://github.com/%.bg.repo% (%.bg.from%)
   @if defined .bg.ov (@echo(override: %.bg.index%/%~1/README.md)
-@for %%F in (category bin lib vendor files depends license) do @call :bg.show.field %%F
+@for %%F in (category bin lib vendor files asset depends license) do @call :bg.show.field %%F
 @echo(
 @for /f "tokens=1* delims=:" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /n /r /c:".*" "%.bg.doc%" ^| "%SystemRoot%\System32\findstr.exe" /v /b /r /c:"1:" /c:"[0-9]*:|" /c:"[0-9]*:```" ^| "%SystemRoot%\System32\findstr.exe" /v /c:"]: http"') do @echo(%%B
 @echo(
@@ -480,8 +486,9 @@
 @md "%.bg.tmp%\%~1" >NUL 2>NUL
 @set ".bg.fl=%.bg.tmp%\%~1.lst"&@set ".bg.map=%.bg.tmp%\%~1.map"
 @type NUL >"%.bg.tmp%\%~1.lst"&@type NUL >"%.bg.tmp%\%~1.map"
-  @if /i "%.bg.r.kind%" == "cli" @if /i NOT "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.add "bin/%%B.cmd" ".babin\%~1\%%B.cmd" ".babin\%%B.bat")
-  @if /i "%.bg.r.kind%" == "cli" @if /i "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.add "bin/%%B.cmd" ".babin\%~1\%%B.cmd" "")
+  @if defined .bg.r.asset @if NOT defined .bg.tag (@set ".bg.err=%~1 is shipped as release files and has no release yet"&@set ".bg.rc=3"&@goto :eof)
+  @if /i "%.bg.r.kind%" == "cli" @if /i NOT "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.bin %%B ".babin\%%B.bat")
+  @if /i "%.bg.r.kind%" == "cli" @if /i "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.bin %%B "")
   @if /i "%.bg.r.kind%" == "lib" (@for %%L in (%.bg.r.lib%) do @call :bg.map.add "lib/%%L.cmd" ".balib\%~1\%%L.cmd" ".balib\%%L.bat")
   @if /i "%.bg.r.kind%" == "system" (@for %%B in (%.bg.r.bin%) do @call :bg.map.add "%%B.bat" ".babin\%%B.bat" "")
 @for %%F in (%.bg.r.files%) do @call :bg.map.add "%%F" "%%F" ""
@@ -509,9 +516,16 @@
 @echo Installed %~1 %.bg.ver% from https://github.com/%.bg.repo% @ %.bg.how%
 @rd /s /q "%.bg.st%" >NUL 2>NUL&@del "%.bg.fl%" "%.bg.map%" >NUL 2>NUL
 @goto :eof
+  :bg.map.bin
+@set ".bg.a="
+@for %%A in (%.bg.r.asset%) do @if /i "%%A" == "%~1.bat" @set ".bg.a=1"
+  @if defined .bg.a (@call :bg.map.add "%~1.bat" ".babin\%.bg.id%\%~1.bat" "%~2" asset) else (@call :bg.map.add "bin/%~1.cmd" ".babin\%.bg.id%\%~1.cmd" "%~2")
+@set ".bg.a="
+@goto :eof
   :bg.map.add
 @>>"%.bg.map%" echo(%~1^|%~2^|%~3
 @set ".bg.t=%~1"
+  @if "%~4" == "asset" (@call :bg.fl.add "https://github.com/%.bg.repo%/releases/download/%.bg.tag%/%~1" "%.bg.st%\%.bg.t:/=\%"&@goto :eof)
 @call :bg.fl.add "https://raw.githubusercontent.com/%.bg.repo%/%.bg.ref%/%~1" "%.bg.st%\%.bg.t:/=\%"
 @goto :eof
 
