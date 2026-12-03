@@ -49,7 +49,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.1.3
+@echo %~n0 (banix) 0.1.4
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -500,7 +500,7 @@
 @for /f "usebackq tokens=1,2,3 delims=|" %%A in ("%.bg.map%") do @if NOT defined .bg.err @call :bg.check "%%A" "%%B" "%%C"
   @if defined .bg.err (@goto :eof)
   @if "%.bg.cf%" == "0" (@goto bg.put.place)
-@call :bg.ask "Replace %.bg.cf% file(s) that %~n0 did not install?"
+@call :bg.ask "Replace these files, which %~n0 did not install?"
   @if NOT defined .bg.yes.now (@set ".bg.err=%~1 was not installed"&@set ".bg.rc=4"&@goto :eof)
   :bg.put.place
 @"%SystemRoot%\System32\findstr.exe" /v /b /c:"pkg.%~1." "%.bg.status%" | "%SystemRoot%\System32\findstr.exe" /v /e /c:"=%~1" >"%.bg.status%.new"
