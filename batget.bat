@@ -49,7 +49,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.1.0
+@echo %~n0 (banix) 0.1.1
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -523,7 +523,7 @@
 @set ".bg.h="&@set ".bg.want="
 @for /f "skip=1 delims=" %%H in ('@call "%SystemRoot%\System32\certutil.exe" -hashfile "%.bg.sf%" SHA256') do @if NOT defined .bg.h @set ".bg.h=%%H"
 @set ".bg.h=%.bg.h: =%"
-@for /f "usebackq tokens=1,2" %%A in ("%.bg.st%\SHA256SUMS") do @if "%%B" == "%~1" @set ".bg.want=%%A"
+@for /f "usebackq tokens=1,2" %%A in ("%.bg.st%\SHA256SUMS") do @if "%%B" == "%~1" (@set ".bg.want=%%A") else if "%%B" == "*%~1" (@set ".bg.want=%%A")
   @if NOT defined .bg.want (@set ".bg.err=%.bg.id%: %~1 is not in SHA256SUMS"&@set ".bg.rc=3"&@goto :eof)
   @if /i NOT "%.bg.h%" == "%.bg.want%" (@set ".bg.err=%.bg.id%: %~1 does not match SHA256SUMS"&@set ".bg.rc=3"&@goto :eof)
   :bg.check.own
