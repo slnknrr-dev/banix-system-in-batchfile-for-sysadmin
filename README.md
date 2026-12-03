@@ -45,7 +45,7 @@ batget install net-tools
 
 `search` looks through ids and descriptions; `show` prints the description in the language of Windows (or `-L ru`, `-L en` ...), the fields, and where the package comes from: its repository, and a release checked against `SHA256SUMS` or the main branch. `install` lists every package with its dependencies and source and asks before it writes anything. Run in an empty folder, `batget install banix` makes that folder a banix root.
 
-batget is always one file, `batget.bat`, built by bac from [bin/batget.cmd](bin/batget.cmd). Design: [BATGET_RND.md](BATGET_RND.md) (packages, records in README files, the index, the calling convention of commands and libraries, dependencies, releases).
+batget is always one file, `batget.bat`, built by bac from [bin/batget.cmd](bin/batget.cmd). Design: [BATGET_RND.md](BATGET_RND.md). What it took to make cmd do this, how equality with the first version was checked, and what it costs: [BANIX_RND.md](BANIX_RND.md) (packages, records in README files, the index, the calling convention of commands and libraries, dependencies, releases).
 
 ## Status
 
