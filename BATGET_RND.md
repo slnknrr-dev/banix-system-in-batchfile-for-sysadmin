@@ -1,6 +1,6 @@
 # batget — research and design
 
-Status: draft 0.4; batget 0.1.0 implements sections 6 and 10 except what is marked "later". Open to change until the first tagged release of `banix`.
+Status: draft 0.5; batget 0.1.0 implements sections 6 and 10 except what is marked "later". Open to change until the first tagged release of `banix`.
 
 batget is the package manager of banix, a Unix-like userland for Windows written in batch.
 It lives in this repository and is always shipped as one file, `batget.bat`.
@@ -26,9 +26,8 @@ Words used below:
 | repository | holds |
 |---|---|
 | `banix-system-in-batchfile-for-sysadmin` | `batget` (singlefile), this document, the banix root layout |
-| `batget-batchfile-repos` | the index: `README.md`, `README_RU.md`, `<id>/README.md`, `<id>/README_RU.md`, `LICENSE.md`; nothing else |
+| `batget-batchfile-repos` | the index: `README.md`, `README_RU.md` (catalog, built by CI), `<id>/README.md`, `<id>/README_RU.md` (overrides), `LICENSE.md`, and in `.github/` the shared package workflow and the catalog workflow |
 | `<name>-<kind>-in-batchfile-for-pm_batget` | one package each, under the owners batget is configured for |
-| `.github` (of the owner) | the reusable release workflow |
 
 Every repository has `LICENSE.md` (MIT).
 
@@ -174,7 +173,8 @@ Classic network configuration tools for banix: ifconfig.
 batget-batchfile-repos/
 ├─ README.md / README_RU.md          catalog: one table per category
 ├─ <id>/README.md / README_RU.md     override of one package
-└─ LICENSE.md
+├─ LICENSE.md
+└─ .github/workflows/package.yml, packages.yml; .github/scripts/package.sh, catalog.sh
 ```
 
 ### 6.1 Catalog
@@ -426,14 +426,46 @@ Whole blocks are copied. `bac` builds itself; the singlefile `bac.bat` gives byt
 
 ### 11.2 Release workflow
 
-A reusable workflow in `<owner>/.github`; each package calls it on tags `v*`.
+Releases are made by GitHub Actions, never by hand. The steps live in the index
+(`batget-batchfile-repos/.github/workflows/package.yml` and `.github/scripts/package.sh`); every package has
+only `.github/workflows/release.yml`, which calls them on push to `main`, on pull requests and by hand:
 
-1. Runner `windows-latest`. Download `batget.bat` and `bac.bat` from their releases at fixed tags.
-2. In a fresh banix root: `batget install --deps-only .`, then `batget link .`.
-3. Check: record format (section 5), `version` equals the tag, the Russian table equals the English one,
-   the dependency scan (section 9), `<bin> --help` exits with `0`, `test/` if present.
-4. Build every bin with `bac`.
-5. Publish the release: `<bin>.bat` for each bin, `SHA256SUMS` (of every installable file and every `.bat`), `LOCK.md`.
+```yaml
+jobs:
+  package:
+    uses: slnknrr-dev/batget-batchfile-repos/.github/workflows/package.yml@main
+    secrets: inherit
+```
+
+On a `windows-latest` runner:
+
+1. Check the record: the heading is an id, `kind`, `version` (`major.minor.patch`), no forbidden character,
+   the table of `README_RU.md` equals the English one, every listed `bin`/`lib`/`files` exists.
+2. Check that every `.cmd`, `.bat`, `.ps1` has CRLF line ends.
+3. Check `depends` against the code (section 9): both directions, for `cli` and `lib`.
+4. Download `batget.bat` and `bac.bat` from their releases at fixed tags; in a fresh banix root
+   (`BANIX_ROOT`) install with batget what the code calls, then copy the package code into place.
+5. For every command: `--help` (`/?` when `shim` is `no`) exits with `0`; `bac` builds `<bin>.bat`; the built file
+   calls no library file and prints the same help. `bac` is built by its own `bac.cmd`.
+   For `banix`, the committed `batget.bat` must equal the build of `bin/batget.cmd`.
+6. `SHA256SUMS`: every installable file, then every built `.bat` (`<hash>  <path>`, no `*`).
+7. The built files are kept as a run artifact on every run.
+8. On `main` only: when the release `v<version>` does not exist, create it with the built files and
+   `SHA256SUMS`. So a release is made by raising `version` in `README.md`; pushes without it only check and build.
+9. After a release, when the secret `INDEX_TOKEN` is set in the package, send `repository_dispatch`
+   `package-released` to the index.
+
+### 11.2.1 Catalog
+
+`batget-batchfile-repos/.github/workflows/packages.yml` rebuilds `README.md` and `README_RU.md` of the index
+(`.github/scripts/catalog.sh`): on `package-released`, every hour at minute 17, when an override changes, and by
+hand. It lists the repositories of the owner, adds the overrides, reads every record at its latest release (or the
+default branch while there is none), groups packages by `category`, takes the summaries from `README.md` and
+`README_RU.md`, and commits only when the catalog changed. A record that does not parse keeps its previous row
+and leaves a warning in the run. Runs never overlap (`concurrency`).
+
+`INDEX_TOKEN` is a fine-grained personal token with `Contents: write` on `batget-batchfile-repos` only,
+stored as a secret in each package. Without it the catalog follows within an hour.
 
 ### 11.3 Bootstrap
 
@@ -453,7 +485,6 @@ batget install banix
 
 | question | options |
 |---|---|
-| Who keeps the catalog current | by hand, or a scheduled job in this repository that commits to the index |
 | `ps`, `feat` | part of `acct` for now (used by `id` and the `win*` packages); own lib packages later |
 | Windows 7 and 65001 | old consoles may stop a batch file after `chcp 65001`; check on Windows 7 |
 | Oldest Windows | `certutil -hashfile` needs Windows 7; XP would need another hash tool |
