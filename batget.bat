@@ -63,7 +63,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.2.0
+@echo %~n0 (banix) 0.2.1
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@set ".bg.implopt="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -354,6 +354,11 @@
   @if "%~1" == "%.bg.prev%" (@goto :eof)
 @set ".bg.prev=%~1"
 @>>"%.bg.tmp%\pkgs.txt" echo(%~1 %~2 %~3 %~4 %~5
+  @if "%~2" == "-" (@goto :eof)
+@set ".bg.rd=%.bg.lists%\repo\%~2"
+@set ".bg.rd=%.bg.rd:/=\%"
+@md "%.bg.lists%\pkg\%~1" >NUL 2>NUL
+@copy /y "%.bg.rd%\README*.md" "%.bg.lists%\pkg\%~1\" >NUL 2>NUL
 @goto :eof
 
 @rem bg.eng(language): B in env:.bg.eok

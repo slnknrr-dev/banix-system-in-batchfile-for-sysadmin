@@ -444,6 +444,7 @@ API, never written anywhere), and `.ini/batget.d/<source>.ini` for more indexes 
 | `.var/batget/lists/repo/<owner>/<repository>/` | `README.md` and `README_<LANG>.md` of each implementation, at its tag |
 | `.var/batget/lists/impls.txt` | `<id> <owner>/<repository> <tag> <language> <version>` of every released implementation, after overrides; `<id> - - - -` for a meta package |
 | `.var/batget/lists/packages.txt` | the same line of the implementation batget would choose for each id (4.5) |
+| `.var/batget/lists/pkg/<id>/` | a copy of the README files of the chosen implementation, for readers of the lists such as `man` (since 0.2.1) |
 | `.var/batget/status.db` | `pkg.<id>.ref`, `pkg.<id>.repo`, `pkg.<id>.version`, `pkg.<id>.lang`, `pkg.<id>.auto`, `own.<path>=<id>` |
 | `.var/batget/info/<id>.files` | every path the package wrote |
 

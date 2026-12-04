@@ -5,7 +5,7 @@ Unix-подобное окружение для Windows на batch: раскла
 | field | value |
 |---|---|
 | kind | system |
-| version | 0.2.0 |
+| version | 0.2.1 |
 | category | system |
 | bin | `batget` |
 | license | MIT |
