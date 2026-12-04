@@ -49,7 +49,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.1.4
+@echo %~n0 (banix) 0.1.5
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -227,12 +227,14 @@
   @if NOT exist "%.bg.lists%\index\%~1\README.md" (@goto :eof)
 @call :bg.rec.read "%.bg.lists%\index\%~1\README.md" .bg.o.
   @if defined .bg.o.repo (@set ".bg.p.%~1=%.bg.o.repo%")
+  @if NOT defined .bg.o.repo @if /i "%.bg.o.kind%" == "meta" (@set ".bg.p.%~1=-")
 @for /f "delims==" %%V in ('@set .bg.o. 2^>NUL') do @set "%%V="
 @goto :eof
   :bg.rec.add
 @set ".bg.t=%~1"
 @set ".bg.t=%.bg.t:~6%"
 @set /a ".bg.n+=1"
+  @if "%~2" == "-" (@goto :eof)
 @call :bg.fl.add "https://raw.githubusercontent.com/%~2/HEAD/README.md" "%.bg.lists%\pkg\%.bg.t%\README.md"
   @if defined .bg.loc (@call :bg.fl.add "https://raw.githubusercontent.com/%~2/HEAD/%.bg.loc%" "%.bg.lists%\pkg\%.bg.t%\%.bg.loc%")
 @goto :eof
@@ -280,6 +282,7 @@
 @rem   latestReleaseTagWithoutApi(repositoryIn.bg.repo)
 :bg.tag.of
 @set ".bg.tag="&@set ".bg.u="
+  @if "%.bg.repo%" == "-" (@goto :eof)
 @set ".bg.url=https://github.com/%.bg.repo%/releases/latest"
   @if defined .bg.curl (@for /f "delims=" %%U in ('@call "%.bg.curl%" -s -o NUL -w "%%{redirect_url}" "%.bg.url%" 2^>NUL') do @set ".bg.u=%%U")
   @if NOT defined .bg.curl (@set "BG_MODE=tag"&@set "BG_URL=%.bg.url%")
@@ -399,7 +402,7 @@
 @set ".bg.now=not installed"
 @for /f "tokens=1* delims==" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"pkg.%~1.ref=" "%.bg.status%"') do @set ".bg.now=installed: %%B"
 @echo(%~1 %.bg.r.version% (%.bg.r.kind%, %.bg.now%)
-@echo(from:     https://github.com/%.bg.repo% (%.bg.from%)
+  @if "%.bg.repo%" == "-" (@echo(from:     the index: a meta package, only what it depends on) else (@echo(from:     https://github.com/%.bg.repo% ^(%.bg.from%^))
   @if defined .bg.ov (@echo(override: %.bg.index%/%~1/README.md)
 @for %%F in (category bin lib vendor files asset depends license) do @call :bg.show.field %%F
 @echo(
@@ -460,6 +463,7 @@
 @set ".bg.how="
   @if NOT defined .bg.want.%~1 (@set ".bg.how=, needed by others")
 @for /f "tokens=1* delims==" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"pkg.%~1.ref=" "%.bg.status%"') do @set ".bg.how=, again over %%B"
+  @if "%.bg.repo%" == "-" (@echo(  %.bg.pad:~0,17%%.bg.vp:~0,8%meta package of the index: only what it depends on%.bg.how%&@goto :eof)
 @echo(  %.bg.pad:~0,17%%.bg.vp:~0,8%from https://github.com/%.bg.repo% (%.bg.from%%.bg.how%)
 @goto :eof
 

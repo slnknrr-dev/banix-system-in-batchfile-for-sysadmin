@@ -364,6 +364,15 @@ Where files go:
 | `sys` | each path in `files` | the same path under the root | — |
 | `system` | `<bin>.bat` | `.babin/<bin>.bat` | — |
 
+#### 10.2.0 Meta packages
+
+A meta package lives only in the index: `<id>/README.md` with `kind` `meta`, `depends` and no `repo`. batget (since 0.1.5)
+lists it, installs what it depends on and records it; it has no files of its own. The index has `base` (the everyday
+commands) and `net` (the network commands).
+
+Records are read from the default branch, files from the latest release. While a release is being built after a push that
+adds a command, `install` may look for that command in the previous release; `batget update` after the release fixes it.
+
 #### 10.2.1 Packages built from other languages
 
 A package written in another language, such as `ash-cli-in-vbscript-for-pm_batget`, has no `bin/<bin>.cmd`. Its CI builds
