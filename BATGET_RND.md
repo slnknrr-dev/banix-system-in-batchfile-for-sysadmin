@@ -1,6 +1,6 @@
 # batget — research and design
 
-Status: draft 0.5; batget 0.1.0 implements sections 6 and 10 except what is marked "later". Open to change until the first tagged release of `banix`.
+Status: draft 0.6; batget 0.2.0 implements sections 6 and 10 except what is marked "later". Open to change until the first tagged release of `banix`.
 
 batget is the package manager of banix, a Unix-like userland for Windows written in batch.
 It lives in this repository and is always shipped as one file, `batget.bat`.
@@ -10,7 +10,8 @@ Words used below:
 | term | meaning |
 |---|---|
 | banix root | the folder that holds `.babin`, `.balib`, `.ini`, `.var` and vendor folders |
-| package | one repository (or one index record), one id, one version line |
+| package | one id and one version line; its repositories in different languages are its implementations (4.5) |
+| implementation | one repository of a package, `<id>-<kind>-in-<language>-for-pm_batget` |
 | id | the name a package is installed by, such as `net-tools` |
 | bin | a command a user runs, such as `ifconfig` |
 | lib | a file of blocks that other code calls, such as `argp` |
@@ -73,7 +74,7 @@ banix/
 
 | kind | repository folder | installs to | provides |
 |---|---|---|---|
-| `cli` | `bin/` | `.babin/<id>/` | bins (and shims in `.babin/`) |
+| `cli` | `bin/`, `src/` | `.babin/<id>/` | bins (and shims in `.babin/`), and the sources they run |
 | `lib` | `lib/` | `.balib/<id>/` | libs (and shims in `.balib/`) |
 | `sys` | `<vendor>/` | `<vendor>/` | vendor scripts, run by a bin |
 | `system` | — | banix root | `batget.bat` and the root layout; only `banix` |
@@ -85,14 +86,19 @@ banix/
 - Bins and libs share one name space with ids.
 - By default a repository `<id>-<kind>-in-<language>-for-pm_batget` gives the package `<id>`.
   The kind in the repository name is informative; the record decides.
+- Repositories that differ only in `<language>` are implementations of one package (4.5). When a name is
+  taken by another kind already, the later one keeps the kind in its id (`foo-cli` and `foo-lib` give `foo`
+  and `foo-lib`): a cli and a lib of one name are different packages.
 - The index may give a package another id, another repository, or add a repository with any name (section 6).
 
 ### 4.3 Versions and releases
 
 - A release is a GitHub release with the tag `v<major>.<minor>.<patch>`.
 - `version` in the record must equal the tag without `v`; CI refuses a tag that does not match.
-- A package with no release cannot be installed. Its record may still be in the catalog.
-- batget does not compare versions. It installs the latest release, or the `ref` an override or a lock file names.
+- A release is the proof that CI passed: a tag without a release is not a version, and an implementation
+  with no release is neither installed nor listed. batget takes the files of a release from the sources at its
+  tag, never the files attached to it (those are for people without banix).
+- batget compares versions only between implementations of one package (4.5).
 
 ### 4.4 Repository of a package
 
@@ -102,7 +108,8 @@ banix/
 ├─ README_RU.md        the same in Russian, for people
 ├─ LICENSE.md
 ├─ .gitattributes      *.cmd -text, *.bat -text, *.ps1 -text
-├─ bin/<bin>.cmd       kind cli
+├─ bin/<bin>.cmd       kind cli: the command, or a wrapper that runs the sources
+├─ src/<file>          kind cli: sources the bins run (field src), such as <id>.js, <id>.wsf, <id>.vbs
 ├─ lib/<lib>.cmd       kind lib
 ├─ <vendor>/...        kind sys
 └─ test/               optional
@@ -110,6 +117,23 @@ banix/
 
 Code files are stored with CRLF in git (`-text`), because batget downloads them through raw URLs exactly as
 stored, and batch files with LF line ends miss labels.
+
+### 4.5 Implementations
+
+One package may be written in several languages: `textutils-cli-in-jscript-for-pm_batget` and a later
+`textutils-cli-in-vbscript-for-pm_batget` are two implementations of `textutils`. Within one version they are
+one for one: the same bins, options and output, checked by the same tests.
+
+- `update` reads the latest release of every implementation and keeps the record at that tag.
+- The default choice is the newest version; of equal versions batchfile, then vbscript, jscript, powershell.
+- An implementation whose engine this Windows lacks is skipped: vbscript needs `vbscript.dll` and `cscript.exe`,
+  jscript `jscript.dll` and `cscript.exe`, powershell `powershell.exe`. Microsoft is removing VBScript from
+  Windows (a Feature on Demand from 24H2, off by default later), so a jscript or batchfile implementation of
+  the same package takes over there. `engines=` in `batget.ini` overrides the check (10.3).
+- `--impl <language>` picks an implementation for the ids named on the command line.
+- An installed package keeps its language (`pkg.<id>.lang`); installing it again takes the same language
+  unless `--impl` says otherwise.
+- An index override with `repo` pins a package to that one repository.
 
 ## 5. Records in README.md
 
@@ -157,10 +181,10 @@ Classic network configuration tools for banix: ifconfig.
 | `version` | `<major>.<minor>.<patch>` of the next or current release |
 | `category` | one word for the catalog: `net`, `users`, `system`, `vendor`, `dev`, `compat`, `lib` |
 | `bin` | bins; each is `bin/<bin>.cmd` |
-| `lib` | libs; each is `lib/<lib>.cmd` |
+| `src` | kind `cli`: files of `src/` the bins run; each goes next to them into `.babin/<id>/` |
+| `lib` | libs; each is `lib/<lib>.cmd`, or `lib/<file>` when it has an extension (such as `jslib.js`), with no shim |
 | `vendor` | kind `sys`: the folder, such as `asus` |
 | `files` | kind `sys`: every installable path, such as `asus/kbcolors.ps1` |
-| `asset` | kind `cli`: files attached to the release; a bin `<bin>` whose `<bin>.bat` is listed comes from the release instead of `bin/<bin>.cmd` |
 | `shim` | `no`: write no shims (commands that keep Windows names) |
 | `depends` | ids installed first |
 | `replaces` | ids whose files this one may take over |
@@ -183,11 +207,12 @@ batget-batchfile-repos/
 ```md
 ## net
 
-| id | summary |
-|---|---|
-| [net-tools][] | Classic network configuration tools for banix: ifconfig. |
+| id | summary | implementations |
+|---|---|---|
+| [net-tools][] | Classic network configuration tools for banix: ifconfig. | batchfile 0.1.1 |
 ```
 
+The summary comes from the implementation batget would choose (4.5); the last column lists every released one.
 batget reads only the first column (the ids) of every catalog table. The catalog lists every package the
 index knows, also those found by the naming rule.
 
@@ -205,13 +230,15 @@ A `meta` package and a package without a `README.md` record of its own are compl
 ### 6.3 Finding packages
 
 1. One API request lists the repositories of each configured owner:
-   `GET /users/<owner>/repos?per_page=100`. Names ending in `-for-pm_batget` become packages; the id is the name without `-in-<language>-for-pm_batget` and the kind.
+   `GET /users/<owner>/repos?per_page=100`. Names ending in `-for-pm_batget` become implementations; the id is the name without `-in-<language>-for-pm_batget` and the kind (4.2).
 2. The catalog `README.md` of each index source is read through `raw.githubusercontent.com` (no API limit).
 3. Overrides win over what step 1 found. Ids only in the catalog come from their override's `repo`.
-4. Records are read through raw URLs at the release tag and cached in `.var/batget/lists/`.
+4. The latest release of every implementation is read without the API, in one parallel `curl -K` call:
+   `https://github.com/<o>/<r>/releases/latest` redirects to `.../releases/tag/<tag>`.
+5. Records are read through raw URLs at those tags and cached in `.var/batget/lists/repo/<o>/<r>/`.
+6. For every id batget keeps the implementation it would choose (4.5) in `packages.txt`, and all of them in `impls.txt`.
 
-The latest release is read without the API: `https://github.com/<o>/<r>/releases/latest` redirects to
-`.../releases/tag/<tag>`. Without network batget works from the cache.
+The latest release is read without the API. Without network batget works from the cache.
 
 ## 7. Code: calling convention
 
@@ -305,20 +332,21 @@ Vendor folders hold PowerShell scripts only, at their top level; no `.bat` files
 ### 10.1 Commands
 
 ```
-batget [-y] [-L lang] COMMAND [ID...]
+batget [-y] [-L lang] [--impl LANG] COMMAND [ID...]
 ```
 
 | command | does | since |
 |---|---|---|
 | `update` | read the repository list, the catalog, the overrides and every record again | 0.1.0 |
 | `search [word...]` | packages whose id, `README.md`, `README_<LANG>.md` or override has every word (any case for Latin letters); no word lists everything | 0.1.0 |
-| `show <id>...` | merged record, where the package comes from (repository, release or `main`, whether files are checked), installed or not, then the README in the chosen language | 0.1.0 |
+| `show <id>...` | merged record, where the package comes from (repository, language, release), its implementations and which of them this Windows cannot run, installed or not, then the README in the chosen language | 0.1.0, implementations 0.2.0 |
 | `install <id>...` | resolve dependencies, print each package with its version and source, ask `[y/N]`, download, check, place files, write shims, record; asks again before replacing files it did not install | 0.1.0 |
 | `remove <id>...` | refuse while an installed package depends on it, ask `[y/N]`, delete the recorded files and empty folders | 0.1.0 |
 | `list [-i]` | every package, or the installed ones | 0.1.0 |
 | `install --locked`, `install --deps-only`, `link`, `autoremove`, `upgrade`, `files`, `owner` | as described above | later |
 
-Options: `-y` answers yes to every question (also to replacing foreign files); `-L xx` picks the language.
+Options: `-y` answers yes to every question (also to replacing foreign files); `-L xx` picks the language;
+`--impl <language>` picks the implementation of the named ids (`batchfile`, `vbscript`, `jscript`, `powershell`).
 Exit codes: `0` done, `1` nothing to do, not found or answered no, `2` usage error, `3` network or hash error,
 `4` conflict or dependency error.
 
@@ -338,18 +366,15 @@ file (`/g:`), which compares bytes.
 
 ### 10.1.2 Packages without a release
 
-A package that has no release yet is installed from `HEAD` of its default branch. `show` and the install plan
-say so (`main, no release yet: files are not checked`), because there is no `SHA256SUMS` to check against.
-`raw.githubusercontent.com` caches a file for up to five minutes (`Cache-Control: max-age=300`), so records and
-files of `HEAD` may lag a fresh push by that long; a release tag is a new address and does not lag.
+Since 0.2.0 an implementation without a release is skipped by `update` (with a note), so it is not installed and
+not listed. Up to 0.1.5 batget installed such a package from `HEAD` of its default branch.
 
 ### 10.2 Download and check
 
-For a release `<tag>` of `<o>/<r>`:
-
-1. `https://github.com/<o>/<r>/releases/download/<tag>/SHA256SUMS`
-2. each file from `https://raw.githubusercontent.com/<o>/<r>/<tag>/<file>`, checked with
-   `certutil -hashfile <file> SHA256` before anything is moved into place.
+For a release `<tag>` of `<o>/<r>`, each file comes from `https://raw.githubusercontent.com/<o>/<r>/<tag>/<file>`:
+the sources at the tag, in every language. The tag fixes the content; the release only proves that CI passed
+(4.3). Up to 0.1.5 batget also checked every file against the `SHA256SUMS` of the release; that file lists
+built files too and stays for people who download them.
 
 No archive, so nothing to unpack. All downloads of one step go to one `curl.exe -K` call (one process,
 one connection); without `curl.exe` (before Windows 10 1803) one PowerShell process downloads the same list.
@@ -360,7 +385,9 @@ Where files go:
 | kind | from | to | shim |
 |---|---|---|---|
 | `cli` | `bin/<bin>.cmd` | `.babin/<id>/<bin>.cmd` | `.babin/<bin>.bat`, unless `shim` is `no` |
+| `cli` | `src/<file>` (field `src`) | `.babin/<id>/<file>` | — |
 | `lib` | `lib/<lib>.cmd` | `.balib/<id>/<lib>.cmd` | `.balib/<lib>.bat` |
+| `lib` | `lib/<file>` with an extension | `.balib/<id>/<file>` | — |
 | `sys` | each path in `files` | the same path under the root | — |
 | `system` | `<bin>.bat` | `.babin/<bin>.bat` | — |
 
@@ -370,22 +397,25 @@ A meta package lives only in the index: `<id>/README.md` with `kind` `meta`, `de
 lists it, installs what it depends on and records it; it has no files of its own. The index has `base` (the everyday
 commands) and `net` (the network commands).
 
-Records are read from the default branch, files from the latest release. While a release is being built after a push that
-adds a command, `install` may look for that command in the previous release; `batget update` after the release fixes it.
+Since 0.2.0 records and files come from the same tag, so a push that adds a command is seen after its release only.
 
-#### 10.2.1 Packages built from other languages
+#### 10.2.1 Packages in other languages
 
-A package written in another language, such as `ash-cli-in-vbscript-for-pm_batget`, has no `bin/<bin>.cmd`. Its CI builds
-`<bin>.bat` (for example with batpak) and attaches it to the release with `SHA256SUMS`; the record lists it in `asset`:
+A package written in another language is installed from its sources too, the way Unix shares files: the bins
+are `bin/<bin>.cmd` wrappers, the sources are listed in `src`, and a shared library is a package of its own.
+`textutils-cli-in-jscript-for-pm_batget`:
 
 ```md
-| bin | `ash` |
-| asset | `ash.bat` |
+| bin | `cat` `cut` `grep` … |
+| src | `textutils.js` `textutils.wsf` |
+| depends | `jslib` |
 ```
 
-batget downloads `https://github.com/<o>/<r>/releases/download/<tag>/<bin>.bat`, checks it against `SHA256SUMS`,
-places it as `.babin/<id>/<bin>.bat` and writes the shim `.babin/<bin>.bat`. Such a package needs a release:
-without one, `install` stops with exit code 3. Since banix 0.1.3.
+gives `.babin/textutils/cat.cmd` (runs `cscript //job:cat textutils.wsf`), `.babin/textutils/textutils.js`,
+`.babin/textutils/textutils.wsf` (which loads `..\..\.balib\jslib\jslib.js`) and, from `jslib` (`lib` `jslib.js`),
+`.balib/jslib/jslib.js`. `ash-cli-in-vbscript-for-pm_batget` is `bin/ash.cmd` and `src/ash.vbs`. Their CI tests
+the files laid out this way and, for people without banix, packs every command with batpak into one `<bin>.bat`
+attached to the release. Up to 0.1.5 batget installed those packs (field `asset`, gone in 0.2.0).
 
 `shim: no` is for packages whose commands keep Windows names (`win`, `winold`, `winserv`): a shim would hide
 `where.exe` or another package's `whoami`. Their folder goes on `PATH` by choice.
@@ -397,9 +427,11 @@ without one, `install` stops with exit code 3. Since banix 0.1.3.
 ```ini
 owners=slnknrr-dev
 index=https://raw.githubusercontent.com/slnknrr-dev/batget-batchfile-repos/HEAD
+# engines=batchfile jscript
 ```
 
-`owners` is a space-separated list. Planned: `proxy`, `token.env` (a variable holding a GitHub token for the
+`owners` is a space-separated list. `engines`, when set, is the list of languages this root may run (batchfile
+always runs); without it batget looks for the engines itself (4.5). Change it, then run `batget update`. Planned: `proxy`, `token.env` (a variable holding a GitHub token for the
 API, never written anywhere), and `.ini/batget.d/<source>.ini` for more indexes with a `priority`.
 
 ### 10.4 State
@@ -408,9 +440,11 @@ API, never written anywhere), and `.ini/batget.d/<source>.ini` for more indexes 
 |---|---|
 | `.var/batget/lists/repos.<owner>.json` | the API answer |
 | `.var/batget/lists/index/` | the catalog and the overrides |
-| `.var/batget/lists/pkg/<id>/` | `README.md` and `README_<LANG>.md` of each package |
-| `.var/batget/lists/packages.txt` | `<id> <owner>/<repository>`, after overrides |
-| `.var/batget/status.db` | `pkg.<id>.ref`, `pkg.<id>.repo`, `pkg.<id>.version`, `pkg.<id>.auto`, `own.<path>=<id>` |
+| `.var/batget/lists/tags.txt` | `<owner>/<repository> <tag>` of the latest release of each implementation |
+| `.var/batget/lists/repo/<owner>/<repository>/` | `README.md` and `README_<LANG>.md` of each implementation, at its tag |
+| `.var/batget/lists/impls.txt` | `<id> <owner>/<repository> <tag> <language> <version>` of every released implementation, after overrides; `<id> - - - -` for a meta package |
+| `.var/batget/lists/packages.txt` | the same line of the implementation batget would choose for each id (4.5) |
+| `.var/batget/status.db` | `pkg.<id>.ref`, `pkg.<id>.repo`, `pkg.<id>.version`, `pkg.<id>.lang`, `pkg.<id>.auto`, `own.<path>=<id>` |
 | `.var/batget/info/<id>.files` | every path the package wrote |
 
 `status.db` is plain lines read with `findstr`; batget needs no library at run time.

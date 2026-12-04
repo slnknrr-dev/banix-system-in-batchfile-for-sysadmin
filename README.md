@@ -5,7 +5,7 @@ A Unix-like userland for Windows, written in batch: the root layout and batget, 
 | field | value |
 |---|---|
 | kind | system |
-| version | 0.1.5 |
+| version | 0.2.0 |
 | category | system |
 | bin | `batget` |
 | license | MIT |
@@ -43,7 +43,7 @@ batget show net-tools
 batget install net-tools
 ```
 
-`search` looks through ids and descriptions; `show` prints the description in the language of Windows (or `-L ru`, `-L en` ...), the fields, and where the package comes from: its repository, and a release checked against `SHA256SUMS` or the main branch. `install` lists every package with its dependencies and source and asks before it writes anything. Run in an empty folder, `batget install banix` makes that folder a banix root.
+`search` looks through ids and descriptions; `show` prints the description in the language of Windows (or `-L ru`, `-L en` ...), the fields, and where the package comes from: its repository, its language and release, and the other languages it is written in. batget installs the sources at the tag of the newest release; of equal versions it prefers batchfile, then vbscript, jscript, powershell, and skips what Windows there cannot run (`--impl` picks one). `install` lists every package with its dependencies and source and asks before it writes anything. Run in an empty folder, `batget install banix` makes that folder a banix root.
 
 batget is always one file, `batget.bat`, built by bac from [bin/batget.cmd](bin/batget.cmd). Design: [BATGET_RND.md](BATGET_RND.md). What it took to make cmd do this, how equality with the first version was checked, and what it costs: [BANIX_RND.md](BANIX_RND.md) (packages, records in README files, the index, the calling convention of commands and libraries, dependencies, releases).
 

@@ -5,7 +5,7 @@
 @for /f "tokens=2 delims=:" %%C in ('@call "%SystemRoot%\System32\chcp.com" 2^>NUL') do @for /f "tokens=1 delims=. " %%N in ("%%C") do @set ".bg.cp0=%%N"
   @if "%.bg.cp0%" == "65001" (@set ".bg.cp0=")
   @if defined .bg.cp0 (@"%SystemRoot%\System32\chcp.com" 65001 >NUL&@set ".argp.onexit=%SystemRoot%\System32\chcp.com %.bg.cp0%")
-@set ".argp.code=2"&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="
+@set ".argp.code=2"&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@set ".bg.implopt="
 @goto .argp.parse
 
 @rem arg: -y --yes
@@ -20,13 +20,21 @@
 @set .bg.lang=%.argp.e%
 @goto .argp.next
 
+@rem arg: --impl
+:arg[--impl]
+@set ".argp.ret=bg.impl.opt"&@goto .argp.take
+  :bg.impl.opt
+  @if defined .argp.end (@goto .argp.need)
+@set .bg.implopt=%.argp.e%
+@goto .argp.next
+
 @rem arg: -i --installed
 :arg[-i][--installed]
 @set ".bg.inst=1"&@goto .argp.next
 
 @rem arg: -h --help
 :arg[-h][--help]
-@echo Usage: %~n0 [-y] [-L lang] COMMAND [ID...]
+@echo Usage: %~n0 [-y] [-L lang] [--impl LANG] COMMAND [ID...]
 @echo Find, show, install and remove banix packages.
 @echo(
 @echo   update            read the package lists again
@@ -40,17 +48,23 @@
 @echo   -L, --lang CODE   language of descriptions, such as en or ru; by default
 @echo                     the Windows display language (PowerShell), else the
 @echo                     console code page (chcp), else English
+@echo       --impl LANG   with show or install: the implementation of the named
+@echo                     packages, one of batchfile vbscript jscript powershell
 @echo   -h, --help        display this help and exit
 @echo       --version     output version information and exit
 @echo(
 @echo A description in language xx comes from README_XX.md of the package,
 @echo else from README.md. Lists live in .var\batget, settings in .ini\batget.ini.
-@call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
+@echo A package may be written in several languages. batget installs the source
+@echo files of the newest release; of equal versions it takes batchfile, then
+@echo vbscript, jscript, powershell, skipping what Windows here cannot run, and
+@echo keeps the language a package was installed in.
+@call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@set ".bg.implopt="&@goto .argp.stop
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.1.5
-@call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@goto .argp.stop
+@echo %~n0 (banix) 0.2.0
+@call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@set ".bg.implopt="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
 @rem   runCommand()
@@ -160,6 +174,11 @@
 @rem   collectAndCheckPackageIds()
 :bg.ids
 @set ".bg.ids="&@set ".bg.i=1"
+@for /f "delims==" %%V in ('@set .bg.named. 2^>NUL') do @set "%%V="
+  @if NOT defined .bg.implopt (@goto bg.ids.next)
+@set ".bg.bad=1"
+@for %%L in (batchfile vbscript jscript powershell) do @if /i "%%L" == "%.bg.implopt%" @set ".bg.bad="
+  @if defined .bg.bad (@set ".bg.err=--impl takes batchfile, vbscript, jscript or powershell, not '%.bg.implopt%'"&@goto :eof)
   :bg.ids.next
 @set /a ".bg.i+=1"
 @set ".bg.w="
@@ -169,55 +188,61 @@
 @set ".bg.bad="
 @for /f "delims=abcdefghijklmnopqrstuvwxyz0123456789-" %%X in ("%.bg.w%") do @set ".bg.bad=1"
   @if defined .bg.bad (@set ".bg.err=not a package id: %.bg.w%"&@goto :eof)
-@set ".bg.ids=%.bg.ids% %.bg.w%"
+@set ".bg.ids=%.bg.ids% %.bg.w%"&@set ".bg.named.%.bg.w%=1"
 @goto bg.ids.next
 
 @rem bg.needLists(): void in env:.bg.err
 @rem   updateWhenNoListYet()
 :bg.need.lists
-  @if exist "%.bg.lists%\packages.txt" (@goto :eof)
+  @if exist "%.bg.lists%\impls.txt" (@goto :eof)
 @echo No package lists yet; reading them first.
 @goto bg.update
 
 @rem bg.update(): void in env:.bg.err .bg.rc
-@rem   readRepositoriesIndexOverridesAndRecords()
+@rem   readRepositoriesIndexOverridesReleasesAndRecords()
 :bg.update
 @rd /s /q "%.bg.lists%" >NUL 2>NUL&@md "%.bg.lists%" >NUL 2>NUL
-@for /f "delims==" %%V in ('@set .bg.p. 2^>NUL') do @set "%%V="
+@for /f "delims==" %%V in ('@set .bg.k. 2^>NUL') do @set "%%V="
 @md "%.bg.tmp%" >NUL 2>NUL&@set ".bg.fl=%.bg.tmp%\fetch.lst"&@type NUL >"%.bg.tmp%\fetch.lst"
+@set ".bg.cand=%.bg.tmp%\cand.txt"&@type NUL >"%.bg.tmp%\cand.txt"
 @for %%O in (%.bg.owners%) do @call :bg.fl.add "https://api.github.com/users/%%O/repos?per_page=100" "%.bg.lists%\repos.%%O.json"
 @call :bg.fl.add "%.bg.index%/README.md" "%.bg.lists%\index\README.md"
 @echo Reading repositories of %.bg.owners% and the index...
 @call :bg.fetch
 @for %%O in (%.bg.owners%) do @if exist "%.bg.lists%\repos.%%O.json" @for /f "tokens=2 delims=:," %%N in ('@call "%SystemRoot%\System32\findstr.exe" /r /b /c:"    .name.: .*-for-pm_batget.," "%.bg.lists%\repos.%%O.json"') do @call :bg.repo.add %%O %%N
-  @if NOT exist "%.bg.lists%\index\README.md" (@echo(%~n0: the index could not be read; using repositories only>&2&@goto bg.update.recs)
+  @if NOT exist "%.bg.lists%\index\README.md" (@echo(%~n0: the index could not be read; using repositories only>&2&@goto bg.update.tags)
 @type NUL >"%.bg.tmp%\fetch.lst"
 @for /f "tokens=2 delims=[]" %%I in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"| [" "%.bg.lists%\index\README.md"') do @call :bg.ov.add %%I
 @call :bg.fetch
 @for /d %%D in ("%.bg.lists%\index\*") do @call :bg.ov.repo "%%~nxD"
-  :bg.update.recs
+  :bg.update.tags
+@echo Reading releases...
+@call :bg.tags
 @type NUL >"%.bg.tmp%\fetch.lst"&@set ".bg.n=0"
-@for /f "tokens=1* delims==" %%A in ('@set .bg.p. 2^>NUL') do @call :bg.rec.add "%%A" "%%B"
-  @if "%.bg.n%" == "0" (@set ".bg.err=no packages found; check the network and .ini\batget.ini"&@set ".bg.rc=3"&@goto :eof)
+@for /f "usebackq tokens=1-3" %%A in ("%.bg.cand%") do @call :bg.rec.add %%A %%B %%C
 @echo Reading %.bg.n% package records...
 @call :bg.fetch
-@type NUL >"%.bg.lists%\packages.txt"
-@for /f "tokens=1* delims==" %%A in ('@set .bg.p. 2^>NUL') do @call :bg.pkg.keep "%%A" "%%B"
+@type NUL >"%.bg.lists%\impls.txt"&@type NUL >"%.bg.tmp%\sel.txt"
+@for /f "usebackq tokens=1-3" %%A in ("%.bg.cand%") do @call :bg.impl.keep %%A %%B %%C
+@call :bg.choose
 @set ".bg.n=0"&@for /f "usebackq" %%L in ("%.bg.lists%\packages.txt") do @set /a ".bg.n+=1"
+@for /f "delims==" %%V in ('@set .bg.k. 2^>NUL') do @set "%%V="
+  @if "%.bg.n%" == "0" (@set ".bg.err=no packages found; check the network and .ini\batget.ini"&@set ".bg.rc=3"&@goto :eof)
 @echo %.bg.n% packages.
-@for /f "delims==" %%V in ('@set .bg.p. 2^>NUL') do @set "%%V="
 @goto :eof
   :bg.repo.add
 @set ".bg.t=%~2"
 @set ".bg.t=%.bg.t:-for-pm_batget=%"
-@set ".bg.l=%.bg.t%"
-  :bg.repo.lang
-@set ".bg.u=%.bg.l:*-in-=%"
-  @if NOT "%.bg.u%" == "%.bg.l%" (@set ".bg.l=%.bg.u%"&@goto bg.repo.lang)
-  @if NOT "%.bg.l%" == "%.bg.t%" (@call set ".bg.t=%%.bg.t:-in-%.bg.l%=%%")
-@set ".bg.l="&@set ".bg.u="
-  @if "%.bg.t:~-4%" == "-cli" (@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-4%" == "-lib" (@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-4%" == "-sys" (@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-5%" == "-meta" (@set ".bg.t=%.bg.t:~0,-5%")
-@set ".bg.p.%.bg.t%=%~1/%~2"
+@call :bg.lang.of "%.bg.t%"
+  @if defined .bg.lx (@call set ".bg.t=%%.bg.t:-in-%.bg.lx%=%%")
+@set ".bg.kd=-"
+  @if "%.bg.t:~-4%" == "-cli" (@set ".bg.kd=cli"&@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-4%" == "-lib" (@set ".bg.kd=lib"&@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-4%" == "-sys" (@set ".bg.kd=sys"&@set ".bg.t=%.bg.t:~0,-4%") else if "%.bg.t:~-5%" == "-meta" (@set ".bg.kd=meta"&@set ".bg.t=%.bg.t:~0,-5%")
+@set ".bg.u="
+@call set ".bg.u=%%.bg.k.%.bg.t%%%"
+  @if defined .bg.u @if NOT "%.bg.u%" == "%.bg.kd%" @if NOT "%.bg.kd%" == "-" (@set ".bg.t=%.bg.t%-%.bg.kd%")
+@set ".bg.k.%.bg.t%=%.bg.kd%"
+@>>"%.bg.cand%" echo(%.bg.t% %.bg.lg% %~1/%~2
+@set ".bg.u="&@set ".bg.kd="
 @goto :eof
   :bg.ov.add
 @call :bg.fl.add "%.bg.index%/%~1/README.md" "%.bg.lists%\index\%~1\README.md"
@@ -226,23 +251,140 @@
   :bg.ov.repo
   @if NOT exist "%.bg.lists%\index\%~1\README.md" (@goto :eof)
 @call :bg.rec.read "%.bg.lists%\index\%~1\README.md" .bg.o.
-  @if defined .bg.o.repo (@set ".bg.p.%~1=%.bg.o.repo%")
-  @if NOT defined .bg.o.repo @if /i "%.bg.o.kind%" == "meta" (@set ".bg.p.%~1=-")
+@set ".bg.ou="
+  @if defined .bg.o.repo (@set ".bg.ou=%.bg.o.repo%") else if /i "%.bg.o.kind%" == "meta" (@set ".bg.ou=-")
 @for /f "delims==" %%V in ('@set .bg.o. 2^>NUL') do @set "%%V="
+  @if NOT defined .bg.ou (@goto :eof)
+@"%SystemRoot%\System32\findstr.exe" /v /b /c:"%~1 " "%.bg.cand%" >"%.bg.cand%.new"
+@move /y "%.bg.cand%.new" "%.bg.cand%" >NUL
+@set ".bg.lg=-"
+@for /f "tokens=2 delims=/" %%R in ("%.bg.ou%") do @call :bg.lang.of "%%R"
+@>>"%.bg.cand%" echo(%~1 %.bg.lg% %.bg.ou%
+@set ".bg.ou="
 @goto :eof
   :bg.rec.add
-@set ".bg.t=%~1"
-@set ".bg.t=%.bg.t:~6%"
+  @if "%~3" == "-" (@goto :eof)
+@call :bg.tag.find %3
+  @if NOT defined .bg.tag (@goto :eof)
 @set /a ".bg.n+=1"
-  @if "%~2" == "-" (@goto :eof)
-@call :bg.fl.add "https://raw.githubusercontent.com/%~2/HEAD/README.md" "%.bg.lists%\pkg\%.bg.t%\README.md"
-  @if defined .bg.loc (@call :bg.fl.add "https://raw.githubusercontent.com/%~2/HEAD/%.bg.loc%" "%.bg.lists%\pkg\%.bg.t%\%.bg.loc%")
+@set ".bg.rd=%.bg.lists%\repo\%~3"
+@set ".bg.rd=%.bg.rd:/=\%"
+@call :bg.fl.add "https://raw.githubusercontent.com/%~3/%.bg.tag%/README.md" "%.bg.rd%\README.md"
+  @if defined .bg.loc (@call :bg.fl.add "https://raw.githubusercontent.com/%~3/%.bg.tag%/%.bg.loc%" "%.bg.rd%\%.bg.loc%")
 @goto :eof
-  :bg.pkg.keep
-@set ".bg.t=%~1"
-@set ".bg.t=%.bg.t:~6%"
-  @if NOT exist "%.bg.lists%\pkg\%.bg.t%\README.md" @if NOT exist "%.bg.lists%\index\%.bg.t%\README.md" (@echo(%~n0: no README.md for %.bg.t%; skipped>&2&@goto :eof)
-@>>"%.bg.lists%\packages.txt" echo(%.bg.t% %~2
+  :bg.impl.keep
+  @if NOT "%~3" == "-" (@goto bg.impl.repo)
+  @if NOT exist "%.bg.lists%\index\%~1\README.md" (@echo(%~n0: no README.md for %~1; skipped>&2&@goto :eof)
+@>>"%.bg.lists%\impls.txt" echo(%~1 - - - -
+@>>"%.bg.tmp%\sel.txt" echo(%~1 000000000000000 0 - - - -
+@goto :eof
+  :bg.impl.repo
+@call :bg.tag.find %3
+  @if NOT defined .bg.tag (@echo(%~n0: %~3 has no release yet; skipped>&2&@goto :eof)
+@set ".bg.rd=%.bg.lists%\repo\%~3"
+@set ".bg.rd=%.bg.rd:/=\%"
+  @if NOT exist "%.bg.rd%\README.md" (@echo(%~n0: no README.md in %~3 at %.bg.tag%; skipped>&2&@goto :eof)
+@set ".bg.rv=%.bg.tag%"
+  @if /i "%.bg.rv:~0,1%" == "v" (@set ".bg.rv=%.bg.rv:~1%")
+@>>"%.bg.lists%\impls.txt" echo(%~1 %~3 %.bg.tag% %~2 %.bg.rv%
+@call :bg.eng %2
+  @if NOT defined .bg.eok (@goto :eof)
+@call :bg.vkey %.bg.rv%
+@call :bg.rank %2
+@>>"%.bg.tmp%\sel.txt" echo(%~1 %.bg.vk% %.bg.rk% %~3 %.bg.tag% %~2 %.bg.rv%
+@goto :eof
+
+@rem bg.langOf(name): S in env:.bg.lg .bg.lx
+@rem   languageAfterTheLastInOfRepositoryName(repositoryName)
+:bg.lang.of
+@set ".bg.lg=batchfile"&@set ".bg.lx="&@set ".bg.l=%~1"
+  :bg.lang.of.next
+@set ".bg.u=%.bg.l:*-in-=%"
+  @if NOT "%.bg.u%" == "%.bg.l%" (@set ".bg.l=%.bg.u%"&@set ".bg.lx=%.bg.u%"&@goto bg.lang.of.next)
+@set ".bg.l="&@set ".bg.u="
+  @if NOT defined .bg.lx (@goto :eof)
+@for /f "tokens=1 delims=-" %%L in ("%.bg.lx%") do @set ".bg.lg=%%L"
+@goto :eof
+
+@rem bg.tags(): void
+@rem   latestReleaseTagOfEveryCandidateRepository(candidatesIn.bg.cand)
+:bg.tags
+@type NUL >"%.bg.lists%\tags.txt"
+  @if NOT defined .bg.curl (@goto bg.tags.ps)
+@set ".bg.cfg=%.bg.tmp%\tags.cfg"
+@>"%.bg.cfg%" (
+  @echo silent
+  @echo parallel
+  @echo write-out = "%%{url_effective} %%{redirect_url}\n"
+  @for /f "usebackq tokens=3" %%R in ("%.bg.cand%") do @if NOT "%%R" == "-" @echo url = "https://github.com/%%R/releases/latest"&@echo output = "NUL"
+)
+@for /f "tokens=1,2" %%A in ('@call "%.bg.curl%" -K "%.bg.cfg%" 2^>NUL') do @call :bg.tag.keep "%%A" "%%B"
+@del "%.bg.cfg%" >NUL 2>NUL
+@goto :eof
+  :bg.tags.ps
+@for /f "usebackq tokens=3" %%R in ("%.bg.cand%") do @if NOT "%%R" == "-" @set ".bg.repo=%%R"&@call :bg.tag.of&@call :bg.tag.ps.keep %%R
+@set ".bg.repo="
+@goto :eof
+  :bg.tag.ps.keep
+  @if defined .bg.tag (@>>"%.bg.lists%\tags.txt" echo(%~1 %.bg.tag%)
+@goto :eof
+  :bg.tag.keep
+@set ".bg.u=%~1"&@set ".bg.t=%~2"
+  @if NOT defined .bg.t (@goto :eof)
+@set ".bg.u=%.bg.u:https://github.com/=%"
+@set ".bg.u=%.bg.u:/releases/latest=%"
+@set ".bg.v=%.bg.t:*/releases/tag/=%"
+  @if NOT "%.bg.v%" == "%.bg.t%" (@>>"%.bg.lists%\tags.txt" echo(%.bg.u% %.bg.v%)
+@set ".bg.u="&@set ".bg.t="&@set ".bg.v="
+@goto :eof
+  :bg.tag.find
+@set ".bg.tag="
+@for /f "usebackq tokens=1,2" %%A in ("%.bg.lists%\tags.txt") do @if /i "%%A" == "%~1" @set ".bg.tag=%%B"
+@goto :eof
+
+@rem bg.choose(): void
+@rem   newestVersionThenPreferredLanguagePerId(runnableImplementationsIn.bg.tmp\sel.txt)
+:bg.choose
+@set ".bg.prev="&@type NUL >"%.bg.tmp%\pkgs.txt"
+@for /f "tokens=1,4-7" %%A in ('@call "%SystemRoot%\System32\sort.exe" /r "%.bg.tmp%\sel.txt"') do @call :bg.choose.one %%A %%B %%C %%D %%E
+@"%SystemRoot%\System32\sort.exe" "%.bg.tmp%\pkgs.txt" /o "%.bg.lists%\packages.txt"
+@set ".bg.prev="
+@goto :eof
+  :bg.choose.one
+  @if "%~1" == "%.bg.prev%" (@goto :eof)
+@set ".bg.prev=%~1"
+@>>"%.bg.tmp%\pkgs.txt" echo(%~1 %~2 %~3 %~4 %~5
+@goto :eof
+
+@rem bg.eng(language): B in env:.bg.eok
+@rem   canWindowsHereRunThisLanguage(language)
+:bg.eng
+@set ".bg.eok=1"
+  @if "%~1" == "-" (@goto :eof)
+  @if /i "%~1" == "batchfile" (@goto :eof)
+  @if defined .bg.ini.engines (@set ".bg.eok="&@for %%E in (%.bg.ini.engines%) do @if /i "%%E" == "%~1" @set ".bg.eok=1")
+  @if defined .bg.ini.engines (@goto :eof)
+  @if /i "%~1" == "vbscript" @if NOT exist "%SystemRoot%\System32\vbscript.dll" (@set ".bg.eok=")
+  @if /i "%~1" == "jscript" @if NOT exist "%SystemRoot%\System32\jscript.dll" (@set ".bg.eok=")
+  @if /i "%~1" == "powershell" @if NOT defined .bg.psx (@set ".bg.eok=")
+@for %%S in (vbscript jscript) do @if /i "%~1" == "%%S" @if NOT exist "%SystemRoot%\System32\cscript.exe" @set ".bg.eok="
+@goto :eof
+
+@rem bg.vkey(version): S in env:.bg.vk
+@rem   sortableKeyOfMajorMinorPatch(version)
+:bg.vkey
+@set ".bg.v1="&@set ".bg.v2="&@set ".bg.v3="
+@for /f "tokens=1-3 delims=.-+" %%A in ("%~1") do @set ".bg.v1=%%A"&@set ".bg.v2=%%B"&@set ".bg.v3=%%C"
+@set ".bg.v1=00000%.bg.v1%"&@set ".bg.v2=00000%.bg.v2%"&@set ".bg.v3=00000%.bg.v3%"
+@set ".bg.vk=%.bg.v1:~-5%%.bg.v2:~-5%%.bg.v3:~-5%"
+@set ".bg.v1="&@set ".bg.v2="&@set ".bg.v3="
+@goto :eof
+
+@rem bg.rank(language): N in env:.bg.rk
+@rem   preferenceOfLanguageHigherIsBetter(language)
+:bg.rank
+@set ".bg.rk=0"
+@for %%R in (batchfile:4 vbscript:3 jscript:2 powershell:1) do @for /f "tokens=1,2 delims=:" %%A in ("%%R") do @if /i "%%A" == "%~1" @set ".bg.rk=%%B"
 @goto :eof
 
 @rem bg.flAdd(url, file): void
@@ -262,6 +404,7 @@
   @echo location
   @echo fail
   @echo create-dirs
+  @echo parallel
   @for /f "usebackq tokens=1* delims=|" %%A in ("%.bg.fl%") do @call :bg.fetch.cfg "%%A" "%%B"
 )
 @call "%.bg.curl%" -K "%.bg.cfg%" 2>NUL
@@ -324,25 +467,52 @@
 @set "%.bg.rp%%.bg.k: =_%=%.bg.v%"
 @goto :eof
 
-@rem bg.recLoad(id): void in env:.bg.r.<field> .bg.repo .bg.ov
-@rem   mergeRepositoryRecordWithIndexOverride(packageId)
+@rem bg.recLoad(id): void in env:.bg.r.<field> .bg.repo .bg.tag .bg.lang .bg.rd .bg.ov .bg.why
+@rem   pickImplementationThenMergeItsRecordWithIndexOverride(packageId)
 :bg.rec.load
 @for /f "delims==" %%V in ('@set .bg.r. 2^>NUL') do @set "%%V="
-@set ".bg.repo="&@set ".bg.ov="
-@for /f "usebackq tokens=1,2" %%A in ("%.bg.lists%\packages.txt") do @if "%%A" == "%~1" @set ".bg.repo=%%B"
-@call :bg.rec.read "%.bg.lists%\pkg\%~1\README.md" .bg.r.
+@for %%V in (.bg.repo .bg.tag .bg.lang .bg.rv .bg.rd .bg.ov .bg.why .bg.ln .bg.lsrc) do @set "%%V="
+  @if defined .bg.implopt @if defined .bg.named.%~1 (@set ".bg.ln=%.bg.implopt%"&@set ".bg.lsrc=asked")
+  @if NOT defined .bg.ln (@for /f "tokens=1* delims==" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"pkg.%~1.lang=" "%.bg.status%"') do @set ".bg.ln=%%B")
+  @if NOT defined .bg.ln (@goto bg.rec.load.def)
+@for /f "usebackq tokens=1-5" %%A in ("%.bg.lists%\impls.txt") do @if "%%A" == "%~1" @if /i "%%D" == "%.bg.ln%" @set ".bg.repo=%%B"&@set ".bg.tag=%%C"&@set ".bg.lang=%%D"&@set ".bg.rv=%%E"
+  @if defined .bg.repo (@goto bg.rec.load.eng)
+  @if defined .bg.lsrc (@set ".bg.why=has no %.bg.ln% implementation"&@goto bg.rec.load.end)
+  :bg.rec.load.def
+@for /f "usebackq tokens=1-5" %%A in ("%.bg.lists%\packages.txt") do @if "%%A" == "%~1" @set ".bg.repo=%%B"&@set ".bg.tag=%%C"&@set ".bg.lang=%%D"&@set ".bg.rv=%%E"
+  @if defined .bg.repo (@goto bg.rec.load.rec)
+@for /f "usebackq tokens=1,4" %%A in ("%.bg.lists%\impls.txt") do @if "%%A" == "%~1" @call :bg.why.add %%B
+  @if defined .bg.why (@set ".bg.why=has no implementation this Windows can run, only%.bg.why%")
+@goto bg.rec.load.end
+  :bg.why.add
+@set ".bg.why=%.bg.why% %~1"
+@goto :eof
+  :bg.rec.load.eng
+@call :bg.eng %.bg.lang%
+  @if NOT defined .bg.eok (@set ".bg.why=is %.bg.lang%, which this Windows cannot run"&@set ".bg.repo="&@goto bg.rec.load.end)
+  :bg.rec.load.rec
+  @if "%.bg.repo%" == "-" (@goto bg.rec.load.ov)
+@set ".bg.rd=%.bg.lists%\repo\%.bg.repo%"
+@set ".bg.rd=%.bg.rd:/=\%"
+@call :bg.rec.read "%.bg.rd%\README.md" .bg.r.
+  :bg.rec.load.ov
   @if exist "%.bg.lists%\index\%~1\README.md" (@set ".bg.ov=1"&@call :bg.rec.read "%.bg.lists%\index\%~1\README.md" .bg.r.)
+  @if defined .bg.rv @if NOT "%.bg.rv%" == "-" (@set ".bg.r.version=%.bg.rv%")
   @if NOT defined .bg.r.version (@set ".bg.r.version=-")
   @if NOT defined .bg.r.kind (@set ".bg.r.kind=cli")
+  :bg.rec.load.end
+@set ".bg.ln="&@set ".bg.lsrc="
 @goto :eof
 
 @rem bg.docOf(id): S in env:.bg.doc
 @rem   readmeInLanguageElseEnglish(packageId)
 :bg.doc.of
-@set ".bg.doc=%.bg.lists%\pkg\%~1\README.md"
-  @if defined .bg.loc @if exist "%.bg.lists%\pkg\%~1\%.bg.loc%" (@set ".bg.doc=%.bg.lists%\pkg\%~1\%.bg.loc%")
-  @if NOT exist "%.bg.doc%" (@set ".bg.doc=%.bg.lists%\index\%~1\README.md")
-  @if defined .bg.loc @if exist "%.bg.lists%\index\%~1\%.bg.loc%" @if NOT exist "%.bg.lists%\pkg\%~1\%.bg.loc%" (@set ".bg.doc=%.bg.lists%\index\%~1\%.bg.loc%")
+@set ".bg.doc="
+  @if defined .bg.rd (@set ".bg.doc=%.bg.rd%\README.md")
+  @if defined .bg.rd @if defined .bg.loc @if exist "%.bg.rd%\%.bg.loc%" (@set ".bg.doc=%.bg.rd%\%.bg.loc%")
+  @if defined .bg.doc @if exist "%.bg.doc%" (@goto :eof)
+@set ".bg.doc=%.bg.lists%\index\%~1\README.md"
+  @if defined .bg.loc @if exist "%.bg.lists%\index\%~1\%.bg.loc%" (@set ".bg.doc=%.bg.lists%\index\%~1\%.bg.loc%")
 @goto :eof
 
 @rem bg.line(id): void
@@ -376,7 +546,10 @@
 @md "%.bg.tmp%" >NUL 2>NUL
 @>"%.bg.tmp%\word.txt" echo(%.bg.w%
 @echo(%.bg.sid%| "%SystemRoot%\System32\findstr.exe" /i /l /g:"%.bg.tmp%\word.txt" >NUL 2>NUL&&@set ".bg.ok=1"
-@for %%F in ("%.bg.lists%\pkg\%.bg.sid%\README*.md" "%.bg.lists%\index\%.bg.sid%\README*.md") do @if NOT defined .bg.ok @"%SystemRoot%\System32\findstr.exe" /i /l /g:"%.bg.tmp%\word.txt" "%%~F" >NUL 2>NUL&&@set ".bg.ok=1"
+@call :bg.rec.load %.bg.sid%
+@set ".bg.sd=%.bg.lists%\none"
+  @if defined .bg.rd (@set ".bg.sd=%.bg.rd%")
+@for %%F in ("%.bg.sd%\README*.md" "%.bg.lists%\index\%.bg.sid%\README*.md") do @if NOT defined .bg.ok @"%SystemRoot%\System32\findstr.exe" /i /l /g:"%.bg.tmp%\word.txt" "%%~F" >NUL 2>NUL&&@set ".bg.ok=1"
   @if NOT defined .bg.ok (@goto :eof)
 @goto bg.search.word
 
@@ -391,20 +564,19 @@
 @goto :eof
 
 @rem bg.show(id): void
-@rem   printMergedRecordSourceAndDescription(packageId)
+@rem   printMergedRecordSourceImplementationsAndDescription(packageId)
 :bg.show
 @call :bg.rec.load %1
+  @if NOT defined .bg.repo @if defined .bg.why (@echo(%~n0: %~1 %.bg.why%>&2&@set ".bg.rc=1"&@goto :eof)
   @if NOT defined .bg.repo (@echo(%~n0: no package %1>&2&@set ".bg.rc=1"&@goto :eof)
 @call :bg.doc.of %1
-@call :bg.tag.of
-@set ".bg.from=main, no release yet: files are not checked"
-  @if defined .bg.tag (@set ".bg.from=release %.bg.tag%, files checked with SHA256SUMS")
 @set ".bg.now=not installed"
 @for /f "tokens=1* delims==" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"pkg.%~1.ref=" "%.bg.status%"') do @set ".bg.now=installed: %%B"
 @echo(%~1 %.bg.r.version% (%.bg.r.kind%, %.bg.now%)
-  @if "%.bg.repo%" == "-" (@echo(from:     the index: a meta package, only what it depends on) else (@echo(from:     https://github.com/%.bg.repo% ^(%.bg.from%^))
+  @if "%.bg.repo%" == "-" (@echo(from:     the index: a meta package, only what it depends on) else (@echo(from:     https://github.com/%.bg.repo% ^(%.bg.lang%, release %.bg.tag%^))
   @if defined .bg.ov (@echo(override: %.bg.index%/%~1/README.md)
-@for %%F in (category bin lib vendor files asset depends license) do @call :bg.show.field %%F
+  @if NOT "%.bg.repo%" == "-" (@call :bg.show.impls %1)
+@for %%F in (category bin src lib vendor files depends license) do @call :bg.show.field %%F
 @echo(
 @for /f "tokens=1* delims=:" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /n /r /c:".*" "%.bg.doc%" ^| "%SystemRoot%\System32\findstr.exe" /v /b /r /c:"1:" /c:"[0-9]*:|" /c:"[0-9]*:```" ^| "%SystemRoot%\System32\findstr.exe" /v /c:"]: http"') do @echo(%%B
 @echo(
@@ -415,11 +587,21 @@
 @set ".bg.pad=%~1:         "
 @echo(%.bg.pad:~0,10%%.bg.t%
 @goto :eof
+  :bg.show.impls
+@set ".bg.il="
+@for /f "usebackq tokens=1,4,5" %%A in ("%.bg.lists%\impls.txt") do @if "%%A" == "%~1" @call :bg.show.impl %%B %%C
+@echo(impls:    %.bg.il:~2%
+@set ".bg.il="
+@goto :eof
+  :bg.show.impl
+@call :bg.eng %1
+  @if defined .bg.eok (@set ".bg.il=%.bg.il%, %~1 %~2") else (@set ".bg.il=%.bg.il%, %~1 %~2 [cannot run here]")
+@goto :eof
 
 @rem bg.install(): void in env:.bg.err .bg.rc
 @rem   planWithDependenciesAskThenPlaceEveryPackage(idsIn.bg.ids)
 :bg.install
-@for %%P in (.bg.seen. .bg.path. .bg.want. .bg.dep. .bg.repo. .bg.ver. .bg.tag.) do @for /f "delims==" %%V in ('@set %%P 2^>NUL') do @set "%%V="
+@for %%P in (.bg.seen. .bg.path. .bg.want. .bg.dep. .bg.repo. .bg.ver. .bg.tag. .bg.lang.) do @for /f "delims==" %%V in ('@set %%P 2^>NUL') do @set "%%V="
 @set ".bg.plan="
 @for %%I in (%.bg.ids%) do @set ".bg.want.%%I=1"
 @for %%I in (%.bg.ids%) do @if NOT defined .bg.err @call :bg.walk %%I
@@ -438,8 +620,9 @@
   @if defined .bg.seen.%~1 (@goto :eof)
   @if defined .bg.path.%~1 (@set ".bg.err=dependency cycle at %~1"&@set ".bg.rc=4"&@goto :eof)
 @call :bg.rec.load %1
+  @if NOT defined .bg.repo @if defined .bg.why (@set ".bg.err=%~1 %.bg.why%"&@set ".bg.rc=1"&@goto :eof)
   @if NOT defined .bg.repo (@set ".bg.err=no package %~1; try %~n0 update"&@set ".bg.rc=1"&@goto :eof)
-@set ".bg.path.%~1=1"&@set ".bg.dep.%~1=%.bg.r.depends%"&@set ".bg.repo.%~1=%.bg.repo%"&@set ".bg.ver.%~1=%.bg.r.version%"
+@set ".bg.path.%~1=1"&@set ".bg.dep.%~1=%.bg.r.depends%"&@set ".bg.repo.%~1=%.bg.repo%"&@set ".bg.ver.%~1=%.bg.r.version%"&@set ".bg.tag.%~1=%.bg.tag%"&@set ".bg.lang.%~1=%.bg.lang%"
 @call set ".bg.t=%%.bg.dep.%~1%%"
 @for %%D in (%.bg.t%) do @if NOT defined .bg.err @call :bg.walk %%D
 @set ".bg.path.%~1="&@set ".bg.seen.%~1=1"
@@ -450,21 +633,19 @@
 @set ".bg.plan=%.bg.plan% %~1"
 @goto :eof
 
-@rem bg.planShow(id): void in env:.bg.tag.<id>
-@rem   printPackageVersionAndSource(packageId)
+@rem bg.planShow(id): void
+@rem   printPackageVersionLanguageAndSource(packageId)
 :bg.plan.show
 @call set ".bg.repo=%%.bg.repo.%~1%%"
-@call :bg.tag.of
-@set ".bg.tag.%~1=%.bg.tag%"
+@call set ".bg.tag=%%.bg.tag.%~1%%"
+@call set ".bg.lang=%%.bg.lang.%~1%%"
 @call set ".bg.t=%%.bg.ver.%~1%%"
 @set ".bg.pad=%~1                    "&@set ".bg.vp=%.bg.t%          "
-@set ".bg.from=main, no release yet: files are not checked"
-  @if defined .bg.tag (@set ".bg.from=release %.bg.tag%")
 @set ".bg.how="
   @if NOT defined .bg.want.%~1 (@set ".bg.how=, needed by others")
 @for /f "tokens=1* delims==" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /b /c:"pkg.%~1.ref=" "%.bg.status%"') do @set ".bg.how=, again over %%B"
   @if "%.bg.repo%" == "-" (@echo(  %.bg.pad:~0,17%%.bg.vp:~0,8%meta package of the index: only what it depends on%.bg.how%&@goto :eof)
-@echo(  %.bg.pad:~0,17%%.bg.vp:~0,8%from https://github.com/%.bg.repo% (%.bg.from%%.bg.how%)
+@echo(  %.bg.pad:~0,17%%.bg.vp:~0,8%from https://github.com/%.bg.repo% (%.bg.lang%, release %.bg.tag%%.bg.how%)
 @goto :eof
 
 @rem bg.ask(question): B in env:.bg.yes.now
@@ -479,27 +660,27 @@
 @goto :eof
 
 @rem bg.put(id): void in env:.bg.err .bg.rc .bg.self
-@rem   downloadCheckPlaceAndRecordPackage(packageId)
+@rem   downloadSourcesAtTagPlaceAndRecordPackage(packageId)
 :bg.put
 @call :bg.rec.load %1
 @set ".bg.id=%~1"
+@call set ".bg.repo=%%.bg.repo.%~1%%"
 @call set ".bg.tag=%%.bg.tag.%~1%%"
+@call set ".bg.lang=%%.bg.lang.%~1%%"
 @set ".bg.ref=%.bg.tag%"
-  @if NOT defined .bg.ref (@set ".bg.ref=HEAD")
 @set ".bg.st=%.bg.tmp%\%~1"&@rd /s /q "%.bg.tmp%\%~1" >NUL 2>NUL
 @md "%.bg.tmp%\%~1" >NUL 2>NUL
 @set ".bg.fl=%.bg.tmp%\%~1.lst"&@set ".bg.map=%.bg.tmp%\%~1.map"
 @type NUL >"%.bg.tmp%\%~1.lst"&@type NUL >"%.bg.tmp%\%~1.map"
-  @if defined .bg.r.asset @if NOT defined .bg.tag (@set ".bg.err=%~1 is shipped as release files and has no release yet"&@set ".bg.rc=3"&@goto :eof)
-  @if /i "%.bg.r.kind%" == "cli" @if /i NOT "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.bin %%B ".babin\%%B.bat")
-  @if /i "%.bg.r.kind%" == "cli" @if /i "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.bin %%B "")
-  @if /i "%.bg.r.kind%" == "lib" (@for %%L in (%.bg.r.lib%) do @call :bg.map.add "lib/%%L.cmd" ".balib\%~1\%%L.cmd" ".balib\%%L.bat")
+  @if "%.bg.repo%" == "-" (@goto bg.put.place)
+  @if /i "%.bg.r.kind%" == "cli" @if /i NOT "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.add "bin/%%B.cmd" ".babin\%~1\%%B.cmd" ".babin\%%B.bat")
+  @if /i "%.bg.r.kind%" == "cli" @if /i "%.bg.r.shim%" == "no" (@for %%B in (%.bg.r.bin%) do @call :bg.map.add "bin/%%B.cmd" ".babin\%~1\%%B.cmd" "")
+  @if /i "%.bg.r.kind%" == "cli" (@for %%S in (%.bg.r.src%) do @call :bg.map.add "src/%%S" ".babin\%~1\%%S" "")
+  @if /i "%.bg.r.kind%" == "lib" (@for %%L in (%.bg.r.lib%) do @call :bg.map.lib %%L)
   @if /i "%.bg.r.kind%" == "system" (@for %%B in (%.bg.r.bin%) do @call :bg.map.add "%%B.bat" ".babin\%%B.bat" "")
 @for %%F in (%.bg.r.files%) do @call :bg.map.add "%%F" "%%F" ""
-  @if defined .bg.tag (@call :bg.fl.add "https://github.com/%.bg.repo%/releases/download/%.bg.tag%/SHA256SUMS" "%.bg.st%\SHA256SUMS")
 @echo Downloading %~1...
 @call :bg.fetch
-  @if defined .bg.tag @if NOT exist "%.bg.st%\SHA256SUMS" (@set ".bg.err=%~1: SHA256SUMS of release %.bg.tag% could not be read"&@set ".bg.rc=3"&@goto :eof)
 @set ".bg.cf=0"
 @for /f "usebackq tokens=1,2,3 delims=|" %%A in ("%.bg.map%") do @if NOT defined .bg.err @call :bg.check "%%A" "%%B" "%%C"
   @if defined .bg.err (@goto :eof)
@@ -512,41 +693,30 @@
 @type NUL >"%.bg.var%\info\%~1.files"
 @for /f "usebackq tokens=1,2,3 delims=|" %%A in ("%.bg.map%") do @call :bg.place "%%A" "%%B" "%%C"
 @set ".bg.ver=%.bg.r.version%"&@set ".bg.how=%.bg.tag%"
-  @if NOT defined .bg.how (@set ".bg.how=main")
+  @if "%.bg.repo%" == "-" (@set ".bg.how=index")
 @>>"%.bg.status%" echo(pkg.%~1.ref=%.bg.how%
 @>>"%.bg.status%" echo(pkg.%~1.repo=%.bg.repo%
 @>>"%.bg.status%" echo(pkg.%~1.version=%.bg.ver%
+@>>"%.bg.status%" echo(pkg.%~1.lang=%.bg.lang%
   @if NOT defined .bg.want.%~1 (@>>"%.bg.status%" echo(pkg.%~1.auto=1)
-@echo Installed %~1 %.bg.ver% from https://github.com/%.bg.repo% @ %.bg.how%
+  @if "%.bg.repo%" == "-" (@echo Installed %~1, a meta package of the index.) else (@echo Installed %~1 %.bg.ver% ^(%.bg.lang%^) from https://github.com/%.bg.repo% @ %.bg.tag%)
 @rd /s /q "%.bg.st%" >NUL 2>NUL&@del "%.bg.fl%" "%.bg.map%" >NUL 2>NUL
 @goto :eof
-  :bg.map.bin
-@set ".bg.a="
-@for %%A in (%.bg.r.asset%) do @if /i "%%A" == "%~1.bat" @set ".bg.a=1"
-  @if defined .bg.a (@call :bg.map.add "%~1.bat" ".babin\%.bg.id%\%~1.bat" "%~2" asset) else (@call :bg.map.add "bin/%~1.cmd" ".babin\%.bg.id%\%~1.cmd" "%~2")
-@set ".bg.a="
+  :bg.map.lib
+  @if "%~x1" == "" (@call :bg.map.add "lib/%~1.cmd" ".balib\%.bg.id%\%~1.cmd" ".balib\%~1.bat") else (@call :bg.map.add "lib/%~1" ".balib\%.bg.id%\%~1" "")
 @goto :eof
   :bg.map.add
 @>>"%.bg.map%" echo(%~1^|%~2^|%~3
 @set ".bg.t=%~1"
-  @if "%~4" == "asset" (@call :bg.fl.add "https://github.com/%.bg.repo%/releases/download/%.bg.tag%/%~1" "%.bg.st%\%.bg.t:/=\%"&@goto :eof)
 @call :bg.fl.add "https://raw.githubusercontent.com/%.bg.repo%/%.bg.ref%/%~1" "%.bg.st%\%.bg.t:/=\%"
 @goto :eof
 
 @rem bg.check(src, dst, shim): void in env:.bg.err .bg.cf
-@rem   checkDownloadHashAndOwnership(sourcePath, destinationPath, shimPath)
+@rem   checkDownloadAndOwnership(sourcePath, destinationPath, shimPath)
 :bg.check
-@set ".bg.t=%~1"&@set ".bg.sf=%.bg.st%\%~1"
+@set ".bg.sf=%.bg.st%\%~1"
 @set ".bg.sf=%.bg.sf:/=\%"
-  @if NOT exist "%.bg.sf%" (@set ".bg.err=%.bg.id%: %~1 could not be downloaded"&@set ".bg.rc=3"&@goto :eof)
-  @if NOT defined .bg.tag (@goto bg.check.own)
-@set ".bg.h="&@set ".bg.want="
-@for /f "skip=1 delims=" %%H in ('@call "%SystemRoot%\System32\certutil.exe" -hashfile "%.bg.sf%" SHA256') do @if NOT defined .bg.h @set ".bg.h=%%H"
-@set ".bg.h=%.bg.h: =%"
-@for /f "usebackq tokens=1,2" %%A in ("%.bg.st%\SHA256SUMS") do @if "%%B" == "%~1" (@set ".bg.want=%%A") else if "%%B" == "*%~1" (@set ".bg.want=%%A")
-  @if NOT defined .bg.want (@set ".bg.err=%.bg.id%: %~1 is not in SHA256SUMS"&@set ".bg.rc=3"&@goto :eof)
-  @if /i NOT "%.bg.h%" == "%.bg.want%" (@set ".bg.err=%.bg.id%: %~1 does not match SHA256SUMS"&@set ".bg.rc=3"&@goto :eof)
-  :bg.check.own
+  @if NOT exist "%.bg.sf%" (@set ".bg.err=%.bg.id%: %~1 could not be downloaded from %.bg.tag%"&@set ".bg.rc=3"&@goto :eof)
 @call :bg.own "%~2"
   @if NOT "%~3" == "" (@call :bg.own "%~3")
 @goto :eof
