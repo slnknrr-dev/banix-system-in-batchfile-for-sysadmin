@@ -15,7 +15,7 @@ text.h{font-family:'Segoe UI',system-ui,sans-serif;font-size:12px}
 <text class="m" x="16" y="57" xml:space="preserve"># look for a package</text>
 <text x="16" y="75" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> batget search network</tspan></text>
 <text class="t" x="16" y="93" xml:space="preserve">  at               0.1.0   at, atq and atrm for Windows: commands that run once, later, through…</text>
-<text class="t" x="16" y="111" xml:space="preserve">i banix            0.2.1   A Unix-like userland for Windows, written in batch: the root layout …</text>
+<text class="t" x="16" y="111" xml:space="preserve">i banix            0.2.2   A Unix-like userland for Windows, written in batch: the root layout …</text>
 <text class="t" x="16" y="129" xml:space="preserve">  inetutils        0.1.0   ping, traceroute, nc and wget for Windows: the options of Linux on t…</text>
 <text class="t" x="16" y="147" xml:space="preserve">  man              0.1.1   man, apropos and which for Windows: the descriptions of banix packag…</text>
 <text class="t" x="16" y="165" xml:space="preserve">  net              0.1.0   The network commands of banix in one install: interfaces, routes, so…</text>
