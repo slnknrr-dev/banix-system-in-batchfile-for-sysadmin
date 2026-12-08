@@ -63,7 +63,7 @@
 
 @rem arg: --version
 :arg[--version]
-@echo %~n0 (banix) 0.2.1
+@echo %~n0 (banix) 0.2.2
 @call :bg.cp.back&@set ".bg.yes="&@set ".bg.lang="&@set ".bg.inst="&@set ".bg.implopt="&@goto .argp.stop
 
 @rem main(): N in env:ERRORLEVEL
@@ -583,8 +583,18 @@
   @if NOT "%.bg.repo%" == "-" (@call :bg.show.impls %1)
 @for %%F in (category bin src lib vendor files depends license) do @call :bg.show.field %%F
 @echo(
-@for /f "tokens=1* delims=:" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /n /r /c:".*" "%.bg.doc%" ^| "%SystemRoot%\System32\findstr.exe" /v /b /r /c:"1:" /c:"[0-9]*:|" /c:"[0-9]*:```" ^| "%SystemRoot%\System32\findstr.exe" /v /c:"]: http"') do @echo(%%B
-@echo(
+@rem the text for people, without the heading, tables, fences, link definitions, badges, images, html
+@rem and mermaid blocks; runs of empty lines become one
+@set ".bg.sk="&@set ".bg.ms="&@set ".bg.bl=1"
+@for /f "tokens=1* delims=:" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /n /b /c:"```" "%.bg.doc%"') do @call :bg.show.fence %%A %%B
+@for /f "tokens=1* delims=:" %%A in ('@call "%SystemRoot%\System32\findstr.exe" /n /r /c:".*" "%.bg.doc%" ^| "%SystemRoot%\System32\findstr.exe" /v /b /r /c:"1:" /c:"[0-9]*:|" /c:"[0-9]*:```" /c:"[0-9]*:!\[" /c:"[0-9]*:\[!\[" /c:"[0-9]*:<" ^| "%SystemRoot%\System32\findstr.exe" /v /c:"]: http"') do @(set ".bg.hide="&set ".bg.l=%%B"&(for %%R in (%.bg.sk%) do @for /f "tokens=1,2 delims=-" %%S in ("%%R") do @if %%A GEQ %%S @if %%A LEQ %%T set ".bg.hide=1")&if NOT defined .bg.hide (if defined .bg.l (echo(%%B&set ".bg.bl=") else if NOT defined .bg.bl (echo(&set ".bg.bl=1")))
+@set ".bg.l="&@set ".bg.sk="&@set ".bg.ms="&@set ".bg.hide="
+  @if NOT defined .bg.bl (@echo()
+@set ".bg.bl="
+@goto :eof
+  :bg.show.fence
+  @if defined .bg.ms (@set ".bg.sk=%.bg.sk% %.bg.ms%-%1"&@set ".bg.ms="&@goto :eof)
+  @if /i "%~2" == "```mermaid" (@set ".bg.ms=%1")
 @goto :eof
   :bg.show.field
 @call set ".bg.t=%%.bg.r.%~1%%"

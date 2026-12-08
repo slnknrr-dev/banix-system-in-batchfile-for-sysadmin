@@ -10,7 +10,7 @@ A Unix-like userland for Windows, written in batch: the root layout and batget, 
 | field | value |
 |---|---|
 | kind | system |
-| version | 0.2.1 |
+| version | 0.2.2 |
 | category | system |
 | bin | `batget` |
 | license | MIT |

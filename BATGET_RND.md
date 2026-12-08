@@ -339,7 +339,7 @@ batget [-y] [-L lang] [--impl LANG] COMMAND [ID...]
 |---|---|---|
 | `update` | read the repository list, the catalog, the overrides and every record again | 0.1.0 |
 | `search [word...]` | packages whose id, `README.md`, `README_<LANG>.md` or override has every word (any case for Latin letters); no word lists everything | 0.1.0 |
-| `show <id>...` | merged record, where the package comes from (repository, language, release), its implementations and which of them this Windows cannot run, installed or not, then the README in the chosen language | 0.1.0, implementations 0.2.0 |
+| `show <id>...` | merged record, where the package comes from (repository, language, release), its implementations and which of them this Windows cannot run, installed or not, then the README in the chosen language: its text for people, without tables, code fences, link definitions, badges, images, html and mermaid blocks | 0.1.0, implementations 0.2.0, filter 0.2.2 |
 | `install <id>...` | resolve dependencies, print each package with its version and source, ask `[y/N]`, download, check, place files, write shims, record; asks again before replacing files it did not install | 0.1.0 |
 | `remove <id>...` | refuse while an installed package depends on it, ask `[y/N]`, delete the recorded files and empty folders | 0.1.0 |
 | `list [-i]` | every package, or the installed ones | 0.1.0 |
