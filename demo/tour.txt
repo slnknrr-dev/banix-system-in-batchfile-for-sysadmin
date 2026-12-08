@@ -1,0 +1,11 @@
+title: banix: the commands of Linux on Windows
+@batget -y install base systemd
+uname -srmo
+uptime
+free -h
+
+systemctl is-active EventLog Dnscache
+systemctl show EventLog -p Id -p MainPID -p ActiveState
+
+pgrep -c svchost
+ls -l C:/Windows/System32/drivers/etc

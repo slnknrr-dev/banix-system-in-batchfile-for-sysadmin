@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="651" height="543" viewBox="0 0 651 543" role="img" aria-label="banix: the commands of Linux on Windows">
+<title>banix: the commands of Linux on Windows</title>
+<style>
+.bg{fill:#f7fafa}.bar{fill:#e2eeee}.edge{fill:none;stroke:#a3c4c4}.t{fill:#1f2e2e}.p{fill:#008b8b}.c{fill:#006b6b;font-weight:600}.m{fill:#668080}.h{fill:#3a5252}
+text{font-family:ui-monospace,'Cascadia Mono',Consolas,'DejaVu Sans Mono',Menlo,monospace;font-size:13px;white-space:pre}
+text.h{font-family:'Segoe UI',system-ui,sans-serif;font-size:12px}
+@media (prefers-color-scheme:dark){.bg{fill:#0d1818}.bar{fill:#152525}.edge{stroke:#2b4747}.t{fill:#d3e1e1}.p{fill:#30d5c8}.c{fill:#7fe8df}.m{fill:#7d9999}.h{fill:#a6bdbd}}
+</style>
+<rect class="bg" width="651" height="543"/>
+<rect class="bar" width="651" height="30"/>
+<rect class="p" x="12" y="10" width="10" height="10"/>
+<text class="h" x="30" y="19.5">banix: the commands of Linux on Windows</text>
+<path class="edge" stroke-width="1.2" d="M567 15.5h10M597 10.5h9v9h-9zM627 10l9 9M627 19l9 -9"/>
+<rect class="edge" x="0.5" y="0.5" width="650" height="542"/>
+<text x="16" y="57" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> uname -srmo</tspan></text>
+<text class="t" x="16" y="75" xml:space="preserve">Windows_NT 10.0.28000 x86_64 banix/Windows</text>
+<text x="16" y="93" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> uptime</tspan></text>
+<text class="t" x="16" y="111" xml:space="preserve"> 19:44:33 up 2 days,  7:17,  1 user,  load average: 0.00, 0.00, 0.00</text>
+<text x="16" y="129" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> free -h</tspan></text>
+<text class="t" x="16" y="147" xml:space="preserve">              total        used        free      shared  buff/cache   available</text>
+<text class="t" x="16" y="165" xml:space="preserve">Mem:            16G        8.4G        4.4G           0        3.0G        7.4G</text>
+<text class="t" x="16" y="183" xml:space="preserve">Swap:          7.6G        465M        7.1G</text>
+<text x="16" y="219" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> systemctl is-active EventLog Dnscache</tspan></text>
+<text class="t" x="16" y="237" xml:space="preserve">active</text>
+<text class="t" x="16" y="255" xml:space="preserve">active</text>
+<text x="16" y="273" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> systemctl show EventLog -p Id -p MainPID -p ActiveState</tspan></text>
+<text class="t" x="16" y="291" xml:space="preserve">Id=EventLog.service</text>
+<text class="t" x="16" y="309" xml:space="preserve">MainPID=3216</text>
+<text class="t" x="16" y="327" xml:space="preserve">ActiveState=active</text>
+<text x="16" y="363" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> pgrep -c svchost</tspan></text>
+<text class="t" x="16" y="381" xml:space="preserve">87</text>
+<text x="16" y="399" xml:space="preserve"><tspan class="p">C:\demo&gt;</tspan><tspan class="c"> ls -l C:/Windows/System32/drivers/etc</tspan></text>
+<text class="t" x="16" y="417" xml:space="preserve">total 27</text>
+<text class="t" x="16" y="435" xml:space="preserve">-rw-r--r-- 1 user None   824 Nov  4  2025 hosts</text>
+<text class="t" x="16" y="453" xml:space="preserve">-rw-r--r-- 1 user None   521 Dec  6 13:56 hosts.ics</text>
+<text class="t" x="16" y="471" xml:space="preserve">-rw-r--r-- 1 user None  3683 Nov  4  2025 lmhosts.sam</text>
+<text class="t" x="16" y="489" xml:space="preserve">-rw-r--r-- 1 user None   407 Nov  4  2025 networks</text>
+<text class="t" x="16" y="507" xml:space="preserve">-rw-r--r-- 1 user None  1358 Nov  4  2025 protocol</text>
+<text class="t" x="16" y="525" xml:space="preserve">-rw-r--r-- 1 user None 17635 Nov  4  2025 services</text>
+</svg>

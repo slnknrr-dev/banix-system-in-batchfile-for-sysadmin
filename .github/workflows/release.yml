@@ -16,3 +16,7 @@ jobs:
   package:
     uses: slnknrr-dev/batget-batchfile-repos/.github/workflows/package.yml@main
     secrets: inherit
+  demo:
+    needs: package
+    if: github.event_name != 'pull_request'
+    uses: slnknrr-dev/batget-batchfile-repos/.github/workflows/demo.yml@main

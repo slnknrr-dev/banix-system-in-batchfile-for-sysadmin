@@ -1,0 +1,10 @@
+title: batget: the package manager of banix
+# look for a package
+batget search network
+
+# install it, with what it needs
+batget -y install net-tools
+
+# where a command comes from
+@batget -y install man
+which ifconfig
